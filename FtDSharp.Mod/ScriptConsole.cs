@@ -1,0 +1,39 @@
+using System;
+using System.Collections.Generic;
+using FtDSharp.Protocol;
+
+namespace FtDSharp.Mod;
+
+/// <summary>Player-facing deploy status, compiler messages and recent log lines for a construct.</summary>
+public sealed class ScriptConsole
+{
+    public const int MaxLines = 30;
+
+    private readonly List<string> _lines = new();
+
+    public string Status { get; private set; } = "Nothing deployed this session.";
+
+    public IReadOnlyList<string> Diagnostics { get; private set; } = Array.Empty<string>();
+
+    public IReadOnlyList<string> Lines => _lines;
+
+    public void Deploying(string folder)
+    {
+        Status = $"Compiling {folder} ...";
+        Diagnostics = [];
+    }
+
+    public void Apply(DeployResult result)
+    {
+        Status = result.Succeeded
+            ? $"Running project {result.Hash}."
+            : "Deploy refused; the previous project, if any, keeps running.";
+        Diagnostics = result.Diagnostics;
+    }
+
+    public void Add(LogEvent log)
+    {
+        _lines.Add((log.IsError ? "error " : "") + log.Behaviour + ": " + log.Text);
+        if (_lines.Count > MaxLines) _lines.RemoveRange(0, _lines.Count - MaxLines);
+    }
+}

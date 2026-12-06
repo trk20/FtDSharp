@@ -1,0 +1,217 @@
+{
+  "ActiveBlockLink": {
+    "Reference": {
+      "Guid": "00000000-0000-0000-0000-000000000000",
+      "Name": ""
+    },
+    "IsValidReference": false
+  },
+  "Sounds": {
+    "ViewTheseOptions": false,
+    "Sounds": [],
+    "SoundCount": 0
+  },
+  "SubObjects": {
+    "ViewTheseOptions": false,
+    "SubObjectCount": 0,
+    "SubObjects": []
+  },
+  "MeshReference": {
+    "Reference": {
+      "Guid": "44b8cb3f-9f3f-47d1-ae5d-831cbfffe2f6",
+      "Name": "LUA Box"
+    },
+    "IsValidReference": true
+  },
+  "MaterialReference": {
+    "Reference": {
+      "Guid": "d58a0103-c23e-456e-a742-bcba6bc4e655",
+      "Name": "ai mat"
+    },
+    "IsValidReference": true
+  },
+  "MirrorLaterialFlipReplacementReference": {
+    "Reference": {
+      "Guid": "00000000-0000-0000-0000-000000000000",
+      "Name": ""
+    },
+    "IsValidReference": false
+  },
+  "MirrorVerticalFlipReplacementReference": {
+    "Reference": {
+      "Guid": "00000000-0000-0000-0000-000000000000",
+      "Name": ""
+    },
+    "IsValidReference": false
+  },
+  "SizeInfo": {
+    "ViewTheseOptions": false,
+    "SizePos": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+    },
+    "SizeNeg": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+    },
+    "VolumeFactor": 1.0,
+    "VolumeBuoyancyExtraFactor": 1.0,
+    "ArrayPositionsUsed": 1,
+    "LocalCenter": "0,0,0"
+  },
+  "AttachDirections": {
+    "Up": true,
+    "Down": true,
+    "Right": true,
+    "Left": true,
+    "Forwards": true,
+    "Back": true
+  },
+  "SupportDirections": {
+    "Up": false,
+    "Down": false,
+    "Right": false,
+    "Left": false,
+    "Forwards": false,
+    "Back": false
+  },
+  "AllowAttachingDirections": null,
+  "Weight": 0.15,
+  "Health": 150.0,
+  "ArmourClass": 5.0,
+  "StoppingPower": -1.0,
+  "eRadarCrossSection": 30,
+  "RadarRelativeCrossSection": 0.03,
+  "ExtraSettings": {
+    "CreateListOfTheseBlocks": true,
+    "UseCustomName": false,
+    "ExplosionOnDeath": 0,
+    "ViewTheseOptions": true,
+    "UseALowLodRender": true,
+    "WaterTight": true,
+    "BlockPathfinding": true,
+    "ViewMeshWhenPlacing": true,
+    "LocalRotationToForward": false,
+    "InventoryLinkUp": false,
+    "InventoryLinkDown": false,
+    "InventoryLinkLeft": false,
+    "InventoryLinkRight": false,
+    "PlaceableOnFortress": true,
+    "PlaceableOnStructure": true,
+    "PlaceableOnVehicle": true,
+    "PlaceableInPrefab": true,
+    "PlaceableOnSubConstructable": 0,
+    "AutomaticallyGenerateCollider": true,
+    "StructuralComponent": false,
+    "EmpSusceptibility": 0.4,
+    "EmpResistivity": 0.0,
+    "EmpDamageFactor": 1.0,
+    "Flammability": 0.6,
+    "FireResistance": 10.0,
+    "FractionHeatDamagePerMeterPenetration": 0.05,
+    "AllowsExhaust": false,
+    "AllowsVisibleBandTransmission": false,
+    "AllowsIrBandTransmission": false,
+    "AllowsRadarBandTransmission": false,
+    "AllowsSonarBandTransmission": false,
+    "RenderInImportantView": true
+  },
+  "DragSettings": {
+    "DragClearancePositions": [],
+    "DragFactorNeg": "1,1,1",
+    "DragFactorPos": "1,1,1",
+    "DragStopper": true,
+    "ViewTheseOptions": false,
+    "Geometry": 0
+  },
+  "Code": {
+    "GroupConnectionInfo": {
+      "BlockGroupReference": {
+        "Reference": {
+          "Guid": "00000000-0000-0000-0000-000000000000",
+          "Name": ""
+        },
+        "IsValidReference": false
+      },
+      "ViewTheseOptions": false,
+      "MatchCoreBlockOrientation": false,
+      "ReceiveDirections": {
+        "Up": false,
+        "Down": false,
+        "Right": false,
+        "Left": false,
+        "Forwards": false,
+        "Back": false
+      },
+      "SendDirections": {
+        "Up": false,
+        "Down": false,
+        "Right": false,
+        "Left": false,
+        "Forwards": false,
+        "Back": false
+      },
+      "ExtraRightUpForwardElementJumps": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "ExtraLeftDownBackElementJumps": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "SpreadToTypePermissions": "00000000000000000000000000000000"
+    },
+    "ViewTheseOptions": false,
+    "Variables": {
+      "Variables": [],
+      "VariableCount": 0
+    },
+    "ClassName": "FtDSharpScriptBlock"
+  },
+  "ItemType": 0,
+  "LowLevelOfDetailColor": "0.36,0.18,0.2,0.989999",
+  "DisplayName": "FtDSharp script block",
+  "InventoryNameOverride": "FtDSharp script block",
+  "InventoryCategoryNameOverride": "",
+  "DisplayOnInventory": true,
+  "InventoryXPosition": 3,
+  "InventoryYPosition": 3,
+  "InventoryTabOrVariantId": {
+    "Reference": {
+      "Guid": "79ed106f-2691-4b49-8994-e7127b396ee0",
+      "Name": "Control"
+    },
+    "IsValidReference": true
+  },
+  "IconReference": {
+    "Reference": {
+      "Guid": "00000000-0000-0000-0000-000000000000",
+      "Name": ""
+    },
+    "IsValidReference": false
+  },
+  "Complexity": 3,
+  "HelpPageIdentifierReference": {
+    "Reference": {
+      "Guid": "00000000-0000-0000-0000-000000000000",
+      "Name": ""
+    },
+    "IsValidReference": false
+  },
+  "ExternalLink": {
+    "Name": "",
+    "Url": ""
+  },
+  "Cost": {
+    "Material": 90.0
+  },
+  "ComponentId": {
+    "Guid": "fec10728-8705-4542-a375-20172a6d2ef9",
+    "Name": "FtDSharp Script Block"
+  },
+  "Description": "Runs the C# project deployed to this vehicle. Press Q to deploy and to see logs and errors."
+}

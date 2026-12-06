@@ -1,0 +1,44 @@
+using System;
+using System.Numerics;
+using System.Runtime.InteropServices;
+
+namespace FtDSharp.Protocol;
+
+/// <summary>Identity of an entity across ticks. The generation changes when an index is reused.</summary>
+[StructLayout(LayoutKind.Sequential)]
+public readonly struct EntityHandle : IEquatable<EntityHandle>
+{
+    public EntityHandle(int index, int generation)
+    {
+        Index = index;
+        Generation = generation;
+    }
+
+    public int Index { get; }
+    public int Generation { get; }
+
+    public bool Equals(EntityHandle other) => Index == other.Index && Generation == other.Generation;
+    public override bool Equals(object? obj) => obj is EntityHandle other && Equals(other);
+    public override int GetHashCode() => (Index * 397) ^ Generation;
+    public override string ToString() => $"#{Index}.{Generation}";
+    public static bool operator ==(EntityHandle left, EntityHandle right) => left.Equals(right);
+    public static bool operator !=(EntityHandle left, EntityHandle right) => !left.Equals(right);
+}
+
+/// <summary>Snapshot record for an in-play construct, written by the game every tick.</summary>
+[StructLayout(LayoutKind.Sequential)]
+public readonly struct ConstructRecord
+{
+    public ConstructRecord(EntityHandle handle, Vector3 position, Vector3 velocity, Quaternion rotation)
+    {
+        Handle = handle;
+        Position = position;
+        Velocity = velocity;
+        Rotation = rotation;
+    }
+
+    public EntityHandle Handle { get; }
+    public Vector3 Position { get; }
+    public Vector3 Velocity { get; }
+    public Quaternion Rotation { get; }
+}

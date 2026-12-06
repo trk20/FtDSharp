@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\FtDSharp.Protocol\FtDSharp.Protocol.csproj" />
+    <!-- Built and copied alongside, so the driver can start it like the game will. -->
+    <ProjectReference Include="..\FtDSharp.Worker\FtDSharp.Worker.csproj" />
+  </ItemGroup>
+</Project>

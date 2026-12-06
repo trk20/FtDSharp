@@ -1,0 +1,99 @@
+using System;
+using System.Buffers.Binary;
+using System.Runtime.InteropServices;
+using System.Text;
+
+namespace FtDSharp.Protocol;
+
+/// <summary>Little-endian writer over a fixed buffer. Running out of room is a bug in the caller's sizing, so it throws.</summary>
+public ref struct WireWriter
+{
+    private readonly Span<byte> _buffer;
+
+    public WireWriter(Span<byte> buffer)
+    {
+        _buffer = buffer;
+        Position = 0;
+    }
+
+    public int Position { get; private set; }
+    public readonly int Remaining => _buffer.Length - Position;
+
+    public void Int(int value) => BinaryPrimitives.WriteInt32LittleEndian(Take(4), value);
+    public void Long(long value) => BinaryPrimitives.WriteInt64LittleEndian(Take(8), value);
+    public void Bool(bool value) => Take(1)[0] = value ? (byte)1 : (byte)0;
+    public void Double(double value) => Long(BitConverter.DoubleToInt64Bits(value));
+
+    public void Handle(EntityHandle handle)
+    {
+        Int(handle.Index);
+        Int(handle.Generation);
+    }
+
+    public void String(string value)
+    {
+        int length = Encoding.UTF8.GetByteCount(value);
+        Int(length);
+        Encoding.UTF8.GetBytes(value.AsSpan(), Take(length));
+    }
+
+    public void Bytes(ReadOnlySpan<byte> value)
+    {
+        Int(value.Length);
+        value.CopyTo(Take(value.Length));
+    }
+
+    /// <summary>Writes a count and the records, aligned to 8 bytes so the reader can view them in place.</summary>
+    public void Records<T>(ReadOnlySpan<T> records) where T : unmanaged
+    {
+        Int(records.Length);
+        Take(Padding(Position));
+        MemoryMarshal.AsBytes(records).CopyTo(Take(records.Length * Marshal.SizeOf<T>()));
+    }
+
+    internal static int Padding(int position) => (8 - position % 8) % 8;
+
+    private Span<byte> Take(int count)
+    {
+        if (count > Remaining)
+            throw new InvalidOperationException($"Message region full: needed {count} bytes, {Remaining} left.");
+        var span = _buffer.Slice(Position, count);
+        Position += count;
+        return span;
+    }
+}
+
+/// <summary>Reader for data written by <see cref="WireWriter"/>.</summary>
+public ref struct WireReader
+{
+    private readonly ReadOnlySpan<byte> _buffer;
+    private int _position;
+
+    public WireReader(ReadOnlySpan<byte> buffer)
+    {
+        _buffer = buffer;
+        _position = 0;
+    }
+
+    public int Int() => BinaryPrimitives.ReadInt32LittleEndian(Take(4));
+    public long Long() => BinaryPrimitives.ReadInt64LittleEndian(Take(8));
+    public bool Bool() => Take(1)[0] != 0;
+    public double Double() => BitConverter.Int64BitsToDouble(Long());
+    public EntityHandle Handle() => new(Int(), Int());
+    public string String() => Encoding.UTF8.GetString(Take(Int()));
+    public byte[] Bytes() => Take(Int()).ToArray();
+
+    public T[] Records<T>() where T : unmanaged
+    {
+        int count = Int();
+        Take(WireWriter.Padding(_position));
+        return MemoryMarshal.Cast<byte, T>(Take(count * Marshal.SizeOf<T>())).ToArray();
+    }
+
+    private ReadOnlySpan<byte> Take(int count)
+    {
+        var span = _buffer.Slice(_position, count);
+        _position += count;
+        return span;
+    }
+}

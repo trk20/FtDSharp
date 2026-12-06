@@ -1,64 +1,31 @@
 <Project Sdk="Microsoft.NET.Sdk">
-
+  <Import Project="..\Game.props" />
+  <!-- Reads the game's assemblies by reflection and writes the generated code for Protocol, Sdk and Mod. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net8.0</TargetFramework>
-    <LangVersion>12</LangVersion>
-    <Nullable>enable</Nullable>
+    <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>FtDSharp.CodeGen</RootNamespace>
+    <!-- The game's assemblies target an older framework; their references resolve at run time from the copies beside them. -->
+    <NoWarn>$(NoWarn);MSB3277</NoWarn>
   </PropertyGroup>
-
   <ItemGroup>
-    <PackageReference Include="Scriban" Version="7.2.3" />
-    <PackageReference Include="Serilog" Version="4.3.0" />
-    <PackageReference Include="Serilog.Sinks.Console" Version="6.1.1" />
+    <Reference Include="Ftd"><HintPath>$(FtdManaged)Ftd.dll</HintPath></Reference>
+    <Reference Include="Core"><HintPath>$(FtdManaged)Core.dll</HintPath></Reference>
+    <Reference Include="Common"><HintPath>$(FtdManaged)Common.dll</HintPath></Reference>
+    <Reference Include="DataManagement"><HintPath>$(FtdManaged)DataManagement.dll</HintPath></Reference>
+    <Reference Include="Breadboards"><HintPath>$(FtdManaged)Breadboards.dll</HintPath></Reference>
+    <Reference Include="Localisation"><HintPath>$(FtdManaged)Localisation.dll</HintPath></Reference>
+    <Reference Include="Modding"><HintPath>$(FtdManaged)Modding.dll</HintPath></Reference>
+    <Reference Include="Ai"><HintPath>$(FtdManaged)Ai.dll</HintPath></Reference>
+    <Reference Include="UnityEngine.CoreModule"><HintPath>$(FtdManaged)UnityEngine.CoreModule.dll</HintPath></Reference>
   </ItemGroup>
-
   <ItemGroup>
-    <Compile Remove="FtD_Reference\**" />
-    <None Remove="FtD_Reference\**" />
-    <Compile Remove="..\FtDSharp.Main\**" />
-    <None Remove="..\FtDSharp.Main\**" />
-    <Compile Remove="dist\**" />
-    <None Remove="dist\**" />
-    <Compile Remove="ScriptProject\**" />
-    <None Remove="ScriptProject\**" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
   </ItemGroup>
-
   <ItemGroup>
-    <EmbeddedResource Include="Templates\*.scriban" />
+    <InternalsVisibleTo Include="FtDSharp.CodeGen.Tests" />
   </ItemGroup>
-
-  <!-- Reference game DLLs for reflection - copy to output for runtime -->
-  <ItemGroup>
-    <Reference Include="Ftd">
-      <HintPath>..\ftd-managed\Ftd.dll</HintPath>
-      <Private>true</Private>
-    </Reference>
-    <Reference Include="Core">
-      <HintPath>..\ftd-managed\Core.dll</HintPath>
-      <Private>true</Private>
-    </Reference>
-    <Reference Include="Common">
-      <HintPath>..\ftd-managed\Common.dll</HintPath>
-      <Private>true</Private>
-    </Reference>
-    <Reference Include="DataManagement">
-      <HintPath>..\ftd-managed\DataManagement.dll</HintPath>
-      <Private>true</Private>
-    </Reference>
-    <Reference Include="Breadboards">
-      <HintPath>..\ftd-managed\Breadboards.dll</HintPath>
-      <Private>true</Private>
-    </Reference>
-    <Reference Include="UnityEngine.CoreModule">
-      <HintPath>..\ftd-managed\UnityEngine.CoreModule.dll</HintPath>
-      <Private>true</Private>
-    </Reference>
-    <Reference Include="Localisation">
-      <HintPath>..\ftd-managed\Localisation.dll</HintPath>
-      <Private>true</Private>
-    </Reference>
-  </ItemGroup>
-
+  <Import Project="..\Game.targets" />
 </Project>

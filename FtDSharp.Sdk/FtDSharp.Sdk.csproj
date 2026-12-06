@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <GameCodeTarget>sdk</GameCodeTarget>
+    <RootNamespace>FtDSharp</RootNamespace>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\FtDSharp.Protocol\FtDSharp.Protocol.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="FtDSharp.Testing" />
+    <InternalsVisibleTo Include="FtDSharp.Sdk.Tests" />
+    <InternalsVisibleTo Include="FtDSharp.Worker" />
+  </ItemGroup>
+  <Import Project="..\GeneratedCode.targets" />
+</Project>

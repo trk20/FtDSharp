@@ -21,6 +21,7 @@ public abstract class Request
     internal static Request Read(ref MessageReader reader) => reader.Int() switch
     {
         DeployRequest.KindId => DeployRequest.ReadPayload(ref reader),
+        RestoreRequest.KindId => RestoreRequest.ReadPayload(ref reader),
         var kind => throw new InvalidOperationException($"Unknown request kind {kind}."),
     };
 }
@@ -44,6 +45,30 @@ public sealed class DeployRequest(int id, EntityHandle<ConstructEntity> construc
     }
 
     internal static DeployRequest ReadPayload(ref MessageReader reader) => new(reader.Int(), reader.Handle<ConstructEntity>(), reader.String());
+}
+
+/// <summary>
+/// Request to compile the project saved in a construct's <see cref="Archive"/> and run it on that <see cref="Construct"/>.
+/// The game sends it when a construct carrying a saved project comes into play. The worker answers with a <see cref="DeployResult"/>.
+/// </summary>
+public sealed class RestoreRequest(int id, EntityHandle<ConstructEntity> construct, byte[] archive) : Request
+{
+    internal const int KindId = 2;
+
+    public int Id => id;
+    public EntityHandle<ConstructEntity> Construct => construct;
+    public byte[] Archive => archive;
+
+    private protected override int Kind => KindId;
+
+    private protected override void WritePayload(ref MessageWriter writer)
+    {
+        writer.Int(id);
+        writer.Handle(construct);
+        writer.Bytes(archive);
+    }
+
+    internal static RestoreRequest ReadPayload(ref MessageReader reader) => new(reader.Int(), reader.Handle<ConstructEntity>(), reader.Bytes());
 }
 
 /// <summary>Event from the worker to the game, sent in its reply to a snapshot.</summary>
@@ -95,7 +120,7 @@ public sealed class LogEvent(EntityHandle<ConstructEntity> construct, string beh
 }
 
 /// <summary>
-/// Outcome of a <see cref="DeployRequest"/>. 
+/// Outcome of a <see cref="DeployRequest"/> or <see cref="RestoreRequest"/>.
 /// On success, <see cref="Archive"/> holds the packed source for the game to store in the construct, and <see cref="ReadSet"/> what snapshots must carry for it. 
 /// The project starts on the first snapshot after this result, so that snapshot already carries what it reads. 
 /// On failure, the previous script keeps running and <see cref="Diagnostics"/> shows the reason(s).

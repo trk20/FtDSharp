@@ -23,11 +23,17 @@ public sealed class ScriptConsole
         Diagnostics = [];
     }
 
+    public void Restoring()
+    {
+        Status = "Compiling the project saved with this construct ...";
+        Diagnostics = [];
+    }
+
     public void Apply(DeployResult result)
     {
         Status = result.Succeeded
             ? $"Running project {result.Hash}."
-            : "Deploy refused; the previous project, if any, keeps running.";
+            : "Project refused; the previous project, if any, keeps running.";
         Diagnostics = result.Diagnostics;
     }
 

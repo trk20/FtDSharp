@@ -45,6 +45,8 @@ public class ConstructScriptsModule(MainConstruct construct) : MainConstructModu
     /// <summary>Full set of what the running project reads, so snapshots can know to carry it. </summary>
     public ReadSet ReadSet { get; private set; } = ReadSet.Empty;
 
+    public byte[] SavedArchive => Library.Archive.Us;
+
     public string ProjectFolder(string fallback) => Library.ProjectFolder.Us is { Length: > 0 } folder ? folder : fallback;
 
     public void ChooseProjectFolder(string folder) => Library.ProjectFolder.Us = folder.Trim();

@@ -21,6 +21,8 @@ internal sealed class WorkerSession(HostLink link, BlockAccessRegistry registry,
     private readonly ScriptClock _clock = new();
     private readonly List<Request> _requests = new();
     private readonly Dictionary<EntityHandle<ConstructEntity>, ConstructScriptsModule> _modulesInLastSnapshot = new();
+    private HashSet<EntityHandle<ConstructEntity>> _constructsInLastSnapshot = new();
+    private HashSet<EntityHandle<ConstructEntity>> _constructsInThisSnapshot = new();
     private readonly HashSet<ushort> _failedMembers = [];
     private readonly HashSet<ushort> _failedActions = [];
     private long _tick;
@@ -39,10 +41,17 @@ internal sealed class WorkerSession(HostLink link, BlockAccessRegistry registry,
         scripts.Console.Deploying(folder);
     }
 
+    private void Restore(ConstructScriptsModule scripts, byte[] archive)
+    {
+        _requests.Add(new RestoreRequest(_nextRequestId++, scripts.Handle, archive));
+        scripts.Console.Restoring();
+    }
+
     public void PublishSnapshotIfDue(IReadOnlyList<MainConstruct> constructs, double stepSeconds, double gameTime, double realTime)
     {
         if (!_clock.Advance(stepSeconds) || _awaitingReply || !link.WorkerAlive) return;
         _modulesInLastSnapshot.Clear();
+        _constructsInThisSnapshot.Clear();
         var records = new ConstructRecord[constructs.Count];
         var inPlay = new HashSet<MainConstruct>();
         var blockRecords = new List<BlockRecord>();
@@ -54,11 +63,15 @@ internal sealed class WorkerSession(HostLink link, BlockAccessRegistry registry,
             UnityEngine.Transform transform = construct.myTransform;
             records[i] = new ConstructRecord(handle, ForceHandles.Of(construct.GetForceID()), UnityValues.ToNumerics(transform.position), UnityValues.ToNumerics(VelocityOf(construct)), UnityValues.ToNumerics(transform.rotation));
             inPlay.Add(construct);
+            _constructsInThisSnapshot.Add(handle);
             if (construct.MainModuleDictionary.Get<ConstructScriptsModule>() is not { } module) continue;
             _modulesInLastSnapshot[handle] = module;
+            // A construct gets a new handle each time it comes into play, so this covers loading a save, spawning a blueprint and returning to play.
+            if (!_constructsInLastSnapshot.Contains(handle) && module.SavedArchive is { Length: > 0 } archive) Restore(module, archive);
             if (module.ReadSet.Kinds.Count > 0) AddBlocks(construct, handle, module.ReadSet, blockRecords, columns);
         }
         blocks.KeepOnly(inPlay);
+        (_constructsInLastSnapshot, _constructsInThisSnapshot) = (_constructsInThisSnapshot, _constructsInLastSnapshot);
         var time = new TickTime(++_tick, gameTime, _clock.TakeDeltaTime(), realTime);
         link.Publish(new GameSnapshot(time, records, ForceRecords(), [.. blockRecords], BuildColumns(columns), [.. _requests]));
         _requests.Clear();
@@ -70,7 +83,7 @@ internal sealed class WorkerSession(HostLink link, BlockAccessRegistry registry,
         var records = new List<ForceRecord>();
         foreach (Force force in ForceManager.Instance.forces)
         {
-            if (force.Deleted) continue;
+            if (force.Deleted || IsAboutToBeDeleted(force)) continue;
             MainConstruct? construct = force.IsInPlay ? force.C : null;
             records.Add(construct is null
                 ? new ForceRecord(ForceHandles.Of(force), default, force.Name, UnityValues.ToNumerics(force.GetGamePositionOfForce()))
@@ -78,6 +91,13 @@ internal sealed class WorkerSession(HostLink link, BlockAccessRegistry registry,
         }
         return [.. records];
     }
+
+    /// <summary>
+    /// Whether the game deletes the force at the start of the next frame, as <c>Force.CheckEverythingIsOK</c> decides.
+    /// Until then its construct or fleet is already cleaned up, so reading its position throws.
+    /// </summary>
+    private static bool IsAboutToBeDeleted(Force force) =>
+        force.Fleet is null or { Deleted: true } || (force.IsInPlay && (force.C is null || force.C.Destroyed));
 
     /// <summary>Adds the construct's living blocks of the kinds it reads and their values of the members it reads.</summary>
     private void AddBlocks(MainConstruct construct, EntityHandle<ConstructEntity> constructHandle, ReadSet reads, List<BlockRecord> records, Dictionary<ushort, MemberColumnBuilder> columns)

@@ -11,9 +11,9 @@ namespace FtDSharp;
 public sealed class BlockSet : IEnumerable<Block>
 {
     private readonly WorkerGameState _gameState;
-    private readonly EntityHandle _construct;
+    private readonly EntityHandle<ConstructEntity> _construct;
 
-    internal BlockSet(WorkerGameState gameState, EntityHandle construct)
+    internal BlockSet(WorkerGameState gameState, EntityHandle<ConstructEntity> construct)
     {
         _gameState = gameState;
         _construct = construct;

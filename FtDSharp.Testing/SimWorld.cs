@@ -12,13 +12,13 @@ public sealed record SimLog(long Tick, double Time, string Behaviour, string Tex
 /// </summary>
 public sealed class SimConstruct
 {
-    internal SimConstruct(EntityHandle handle, SimForce force)
+    internal SimConstruct(EntityHandle<ConstructEntity> handle, SimForce force)
     {
         Handle = handle;
         Force = force;
     }
 
-    internal EntityHandle Handle { get; }
+    internal EntityHandle<ConstructEntity> Handle { get; }
 
     public SimForce Force { get; }
 
@@ -46,13 +46,13 @@ public sealed class SimForce
 {
     private Vector3 _outOfPlayPosition;
 
-    internal SimForce(EntityHandle handle, string name)
+    internal SimForce(EntityHandle<ForceEntity> handle, string name)
     {
         Handle = handle;
         Name = name;
     }
 
-    internal EntityHandle Handle { get; }
+    internal EntityHandle<ForceEntity> Handle { get; }
 
     public string Name { get; set; }
 
@@ -83,23 +83,32 @@ public sealed class SimForce
 
 /// <summary>
 /// A block in a <see cref="SimWorld"/>. 
-/// Tests set its members like the game would and read what scripts wrote to them.
+/// Tests set its members like the game would, and read what scripts wrote to them and which actions they called.
 /// </summary>
 public sealed class SimBlock
 {
     private readonly MemberTable _values;
-    private readonly Func<EntityHandle, SimForce?> _forces;
+    private readonly Func<EntityHandle<ForceEntity>, SimForce?> _forces;
+    private readonly Func<EntityHandle<BlockEntity>, SimBlock?> _blocks;
+    private readonly List<ActionCall> _calls = [];
 
-    internal SimBlock(EntityHandle handle, SimConstruct construct, EntityKind kind, MemberTable values, Func<EntityHandle, SimForce?> forces)
+    internal SimBlock(
+        EntityHandle<BlockEntity> handle,
+        SimConstruct construct,
+        EntityKind kind,
+        MemberTable values,
+        Func<EntityHandle<ForceEntity>, SimForce?> forces,
+        Func<EntityHandle<BlockEntity>, SimBlock?> blocks)
     {
         Handle = handle;
         Construct = construct;
         Kind = kind;
         _values = values;
         _forces = forces;
+        _blocks = blocks;
     }
 
-    internal EntityHandle Handle { get; }
+    internal EntityHandle<BlockEntity> Handle { get; }
 
     public SimConstruct Construct { get; }
 
@@ -118,9 +127,20 @@ public sealed class SimBlock
     public void Set<T>(MemberKey<T> member, T value) => _values.Set(Handle, member, value);
 
     /// <summary>Force that a setting refers to if it exists.</summary>
-    public SimForce? Get(MemberKey<EntityHandle> member) => _forces(_values.Get(Handle, member));
+    public SimForce? Get(MemberKey<EntityHandle<ForceEntity>> member) => _forces(_values.Get(Handle, member));
 
-    public void Set(MemberKey<EntityHandle> member, SimForce? force) => _values.Set(Handle, member, force?.Handle ?? default);
+    public void Set(MemberKey<EntityHandle<ForceEntity>> member, SimForce? force) => _values.Set(Handle, member, force?.Handle ?? default);
+
+    /// <summary>Block that a setting refers to if it exists.</summary>
+    public SimBlock? Get(MemberKey<EntityHandle<BlockEntity>> member) => _blocks(_values.Get(Handle, member));
+
+    public void Set(MemberKey<EntityHandle<BlockEntity>> member, SimBlock? block) => _values.Set(Handle, member, block?.Handle ?? default);
+
+    /// <summary>Arguments of the calls that scripts made to the action on this block, oldest first.</summary>
+    public IReadOnlyList<TArgument> CallsOf<TArgument>(ActionKey<TArgument> action) where TArgument : unmanaged =>
+        [.. _calls.OfType<ActionCall<TArgument>>().Where(c => c.TypedKey == action).Select(c => c.Argument)];
+
+    internal void Receive(ActionCall call) => _calls.Add(call);
 }
 
 /// <summary>
@@ -159,7 +179,7 @@ public sealed class SimWorld
     public SimConstruct AddConstruct(Vector3 position = default, Vector3 velocity = default, string name = "Construct")
     {
         // Construct handles start at 1 like the game's ids, because a force record's default construct stands for none.
-        var construct = new SimConstruct(new EntityHandle(_constructs.Count + 1, 0), AddForce(name)) { Position = position, Velocity = velocity };
+        var construct = new SimConstruct(new EntityHandle<ConstructEntity>(_constructs.Count + 1, 0), AddForce(name)) { Position = position, Velocity = velocity };
         construct.Force.Construct = construct;
         _constructs.Add(construct);
         return construct;
@@ -169,7 +189,7 @@ public sealed class SimWorld
     public SimForce AddForce(string name, Vector3 position = default)
     {
         // Force handles start at 1 like the game's ids because the default handle stands for a non-existent force.
-        var force = new SimForce(new EntityHandle(_forces.Count + 1, 0), name) { Position = position };
+        var force = new SimForce(new EntityHandle<ForceEntity>(_forces.Count + 1, 0), name) { Position = position };
         _forces.Add(force);
         return force;
     }
@@ -177,7 +197,8 @@ public sealed class SimWorld
     /// <summary>Adds a living block of <paramref name="kind"/> to a construct.</summary>
     public SimBlock AddBlock(SimConstruct construct, EntityKind kind)
     {
-        var block = new SimBlock(new EntityHandle(_blocks.Count, 0), construct, kind, _values, ForceOf);
+        // Block handles start at 1 like the game's, because the default handle stands for no block.
+        var block = new SimBlock(new EntityHandle<BlockEntity>(_blocks.Count + 1, 0), construct, kind, _values, ForceOf, BlockOf);
         _blocks.Add(block);
         return block;
     }
@@ -191,7 +212,9 @@ public sealed class SimWorld
         construct.Force.Position = position;
     }
 
-    private SimForce? ForceOf(EntityHandle handle) => _forces.FirstOrDefault(f => f.Handle == handle);
+    private SimForce? ForceOf(EntityHandle<ForceEntity> handle) => _forces.FirstOrDefault(f => f.Handle == handle);
+
+    private SimBlock? BlockOf(EntityHandle<BlockEntity> handle) => _blocks.FirstOrDefault(b => b.Handle == handle);
 
     /// <summary>Binds a behaviour from a compiled project's catalog to a construct, and starts it on the current tick.</summary>
     public void Bind(ConstructBehaviourFactory behaviour, SimConstruct anchor)
@@ -249,7 +272,7 @@ public sealed class SimWorld
     /// <summary>Clears references to deleted forces.</summary>
     private void WipeReferencesToDeletedForces()
     {
-        foreach (var references in _values.ToColumns().OfType<MemberColumn<EntityHandle>>())
+        foreach (var references in _values.ToColumns().OfType<MemberColumn<EntityHandle<ForceEntity>>>())
         {
             for (int i = 0; i < references.Handles.Count; i++)
             {
@@ -260,8 +283,14 @@ public sealed class SimWorld
 
     private void Collect()
     {
-        var reply = new Reply([], _host.GameState.DrainWrites());
-        foreach (var write in Reply.Read(_messageBuffer.AsSpan(0, reply.Write(_messageBuffer))).Writes) _values.Apply(write);
+        var sent = new Reply([], _host.GameState.DrainWrites(), _host.GameState.DrainCalls());
+        var reply = Reply.Read(_messageBuffer.AsSpan(0, sent.Write(_messageBuffer)));
+        foreach (var write in reply.Writes) _values.Apply(write);
+        // Like the game, calls run after the writes, on blocks that are still alive.
+        foreach (var call in reply.Calls)
+        {
+            if (BlockOf(call.Block) is { IsAlive: true, Construct.InPlay: true } block) block.Receive(call);
+        }
 
         foreach (var command in _host.GameState.DrainCommands())
             _logs.Add(new SimLog(_time.Number, _time.GameTime, _host.Describe(command.Behaviour).Name, command.Text, command.Level == LogLevel.Error));

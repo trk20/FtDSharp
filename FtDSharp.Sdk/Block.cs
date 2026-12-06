@@ -11,7 +11,7 @@ namespace FtDSharp;
 [BlockKind((ushort)EntityKind.Block)]
 public partial class Block
 {
-    internal Block(WorkerGameState gameState, EntityHandle handle)
+    internal Block(WorkerGameState gameState, EntityHandle<BlockEntity> handle)
     {
         GameState = gameState;
         Handle = handle;
@@ -19,12 +19,17 @@ public partial class Block
 
     internal WorkerGameState GameState { get; }
 
-    internal EntityHandle Handle { get; }
+    internal EntityHandle<BlockEntity> Handle { get; }
 
     /// <summary>False while the block is destroyed, or once it is removed from its construct.</summary>
-    public bool IsAlive => GameState.IsBlockAlive(Handle);
+    public bool IsAlive => GameState.Blocks.IsAlive(Handle);
 
     internal T Read<T>(MemberKey<T> member) => GameState.Read(Handle, member);
 
     internal void Write<T>(MemberKey<T> member, T value) => GameState.Write(Handle, member, value);
+
+    internal void Invoke(ActionKey<NoArgument> action) => GameState.Invoke(Handle, action, default);
+
+    internal void Invoke<TArgument>(ActionKey<TArgument> action, TArgument argument) where TArgument : unmanaged =>
+        GameState.Invoke(Handle, action, argument);
 }

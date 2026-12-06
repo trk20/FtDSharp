@@ -10,22 +10,22 @@ namespace FtDSharp.Mod;
 /// </summary>
 internal sealed class BlockHandles
 {
-    private readonly Dictionary<Block, EntityHandle> _handles = new();
-    private readonly Dictionary<EntityHandle, Block> _blocks = new();
+    private readonly Dictionary<Block, EntityHandle<BlockEntity>> _handles = new();
+    private readonly Dictionary<EntityHandle<BlockEntity>, Block> _blocks = new();
     private int _next = 1;
 
-    public EntityHandle Of(Block block)
+    public EntityHandle<BlockEntity> Of(Block block)
     {
         if (!_handles.TryGetValue(block, out var handle))
         {
-            handle = new EntityHandle(_next++, 0);
+            handle = new EntityHandle<BlockEntity>(_next++, 0);
             _handles[block] = handle;
             _blocks[handle] = block;
         }
         return handle;
     }
 
-    public Block? Resolve(EntityHandle handle) => _blocks.TryGetValue(handle, out var block) ? block : null;
+    public Block? Resolve(EntityHandle<BlockEntity> handle) => _blocks.TryGetValue(handle, out var block) ? block : null;
 
     public void Forget(Block block)
     {

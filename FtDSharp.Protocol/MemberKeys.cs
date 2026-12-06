@@ -36,7 +36,7 @@ public abstract class MemberKey<T> : MemberKey
 
     internal sealed override MemberColumn ReadColumn(ref MessageReader reader)
     {
-        var handles = reader.Records<EntityHandle>();
+        var handles = reader.Records<EntityHandle<BlockEntity>>();
         return new MemberColumn<T>(this, handles, ReadValues(ref reader, handles.Length));
     }
 }

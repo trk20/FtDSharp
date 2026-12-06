@@ -22,7 +22,7 @@ namespace FtDSharp.CodeGen.Overrides;
 /// <summary>MappingOverrides used to generate the SDK, in sections by area of interest.</summary>
 internal static class FtdMappingOverrides
 {
-    public static MappingOverrides Build() => Summaries(Responders(Layout(Actions(Skips(MemberRenames(TypeRenames(new MappingOverrides())))))));
+    public static MappingOverrides Build() => Summaries(Responders(Layout(References(Actions(Skips(MemberRenames(TypeRenames(new MappingOverrides()))))))));
 
     /// <summary>Block type names overridden to be more recognizable, derived from actual item names, and without internal/unneeded prefixes and suffixes.</summary>
     private static MappingOverrides TypeRenames(MappingOverrides c) => c
@@ -235,12 +235,9 @@ internal static class FtdMappingOverrides
         // Source of the intake's assigned shell: 0 -> this construct's ammo controller, 1 -> the main construct's, above 1 -> saved shell design.
         // After generating references is implemented this will become a typed assigned shell.
         .Type<AdvCannonAmmoIntake>(t => t.Package(nameof(AdvCannonAmmoIntake.Info), p => p.Var(nameof(ConnectionInfo.ConnectionLevel), m => m.Skip())))
-        // The game sets ShotgunBarrelSeen once, to switch on the shotgun of a design that had a shotgun barrel. A shell
-        // decorator is a block by id; it becomes a reference to the block once block references exist.
+        // The game sets ShotgunBarrelSeen once, to switch on the shotgun of a design that had a shotgun barrel.
         .Type<CannonFiringPiece>(t => t.Package(nameof(CannonFiringPiece.CramData), p => p
-            .Var(nameof(CramData.ShotgunBarrelSeen), m => m.Skip())
-            .Var(nameof(CramData.ShellDecoratorId), m => m.Skip())))
-        .Type<AdvCannonFiringPiece>(t => t.Package(nameof(AdvCannonFiringPiece.Data), p => p.Var(nameof(AdvCannonData.ShellDecoratorId), m => m.Skip())))
+            .Var(nameof(CramData.ShotgunBarrelSeen), m => m.Skip())))
         // The game names this readable "obsolete" without marking it [Obsolete].
         .Type<ConstructableWeapon>(t => t.Readable("obsolete", m => m.Skip()))
         // Duplicate properties (SDK already has something to get the value from).
@@ -272,6 +269,15 @@ internal static class FtdMappingOverrides
             .Var(nameof(BrilliantSkies.Blocks.BlueprintSpawner.SpawnerData.HeldForce), m => m.Summary("Vehicle that the spawner last spawned, or null for none."))))
         .Type<ControlBlock>(t => t.Package("Data", p => p
             .Var("TriggerATestNow", m => m.AsAction("Test", "Activates the block now, as its test button does."))));
+
+    /// <summary>Settings that hold the id of another block, turned into the block itself.</summary>
+    private static MappingOverrides References(MappingOverrides c) => c
+        .Type<ParticleCannonMeleeLens>(t => t.Package(nameof(ParticleCannonMeleeLens.Data), p => p
+            .Var(nameof(MeleeLensData.TargetMeleeLensId), m => m
+                .AsBlockReference<ParticleCannonMeleeLens>(none: -1)
+                .Rename("ConnectedLens")
+                .Summary("Melee lens on the same construct that the beam connects to, or null for none. " +
+                    "Setting to null after the connection has been established does effectively nothing, keeping the old beam drawn and doing damage to keep consistent with vanilla behavior."))));
 
     /// <summary>Packages that are repeated, or just read better as a group.</summary>
     private static MappingOverrides Layout(MappingOverrides c) => c

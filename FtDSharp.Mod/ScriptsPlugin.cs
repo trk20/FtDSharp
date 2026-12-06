@@ -25,10 +25,11 @@ public sealed class ScriptsPlugin : GamePlugin
         try
         {
             var registry = new BlockAccessRegistry();
-            GeneratedBlockAccess.Register(registry); // Bind generated readers and writers to detect schema mismatch early.
-            Debug.Log($"[FtDSharp] schema {Schema.Hash}: {registry.KindCount} kinds, {registry.MemberCount} members");
-            foreach (string failure in registry.PrivateGetterFailures) Debug.LogError("[FtDSharp] private getter failed, so the members behind it are off: " + failure);
             var blocks = new BlockIndexes(registry.KindOf);
+            GeneratedBlockAccess.Register(registry, new BlockReferences(blocks)); // Bind generated readers and writers to detect schema mismatch early.
+            HandWrittenBlockAccess.Register(registry);
+            Debug.Log($"[FtDSharp] schema {Schema.Hash}: {registry.KindCount} kinds, {registry.MemberCount} members, {registry.ActionCount} actions");
+            foreach (string failure in registry.PrivateGetterFailures) Debug.LogError("[FtDSharp] private getter failed, so the members behind it are off: " + failure);
             BlockStateEvents.Changed = blocks.OnStateChanged;
             BlockStateEvents.Install(new Harmony("ftdsharp.v2"));
 

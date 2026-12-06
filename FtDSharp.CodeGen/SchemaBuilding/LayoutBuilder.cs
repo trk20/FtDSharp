@@ -33,7 +33,7 @@ internal sealed class LayoutBuilder(PendingSdkType type, TypeLayout? inherited, 
 
     private sealed record PropertyDraft(string Name, GameMember Member) : Draft(Name);
 
-    private sealed record MethodDraft(string Name, GameMember Member) : Draft(Name);
+    private sealed record MethodDraft(string Name, GameAction Action) : Draft(Name);
 
     private sealed record SharedClassDraft(string Name, string ClassName, IReadOnlyList<(string Name, GameMember Member)> Members, string Where) : Draft(Name);
 
@@ -47,8 +47,8 @@ internal sealed class LayoutBuilder(PendingSdkType type, TypeLayout? inherited, 
     public void AddProperty(ImmutableArray<string> nestedClassPath, string name, GameMember member, NameOrigin origin) =>
         Add(nestedClassPath, new PropertyDraft(name, member), origin);
 
-    public void AddAction(string name, GameMember member, string origin) =>
-        Add([], new MethodDraft(name, member), new NameOrigin(origin));
+    public void AddAction(string name, GameAction action, string origin) =>
+        Add([], new MethodDraft(name, action), new NameOrigin(origin));
 
     public void AddSharedClass(ImmutableArray<string> nestedClassPath, string name, string className, IReadOnlyList<(string Name, GameMember Member)> members, string origin) =>
         Add(nestedClassPath, new SharedClassDraft(name, className, members, $"{type.Name}.{string.Join(".", nestedClassPath.Add(name))}"), new NameOrigin(origin));
@@ -114,10 +114,11 @@ internal sealed class LayoutBuilder(PendingSdkType type, TypeLayout? inherited, 
         return true;
     }
 
-    public (ImmutableArray<GameMember> Members, ImmutableArray<LayoutNode> Nodes, TypeLayout Info) Build(SchemaBuildState resolution)
+    public (ImmutableArray<GameMember> Members, ImmutableArray<GameAction> Actions, ImmutableArray<LayoutNode> Nodes, TypeLayout Info) Build(SchemaBuildState resolution)
     {
         var members = new List<GameMember>();
         var nodes = _root.Select(d => Materialize(d, resolution, members)).OfType<LayoutNode>().ToImmutableArray();
+        var actions = _root.OfType<MethodDraft>().Select(m => m.Action).ToImmutableArray();
         var names = (inherited?.Names ?? ImmutableDictionary<string, NameOrigin>.Empty).SetItems(_names);
         var nestedClasses = inherited?.NestedClasses ?? ImmutableDictionary<string, NestedClassLayout>.Empty;
         foreach (var nestedClass in _nestedClasses.Values)
@@ -125,7 +126,7 @@ internal sealed class LayoutBuilder(PendingSdkType type, TypeLayout? inherited, 
             var childNames = (nestedClass.Base?.Names ?? ImmutableDictionary<string, NameOrigin>.Empty).SetItems(nestedClass.Names);
             nestedClasses = nestedClasses.SetItem(nestedClass.Name, new NestedClassLayout(nestedClass.ClassName, childNames));
         }
-        return ([.. members], nodes, new TypeLayout(names, nestedClasses));
+        return ([.. members], actions, nodes, new TypeLayout(names, nestedClasses));
     }
 
     private LayoutNode? Materialize(Draft draft, SchemaBuildState resolution, List<GameMember> members)
@@ -136,8 +137,7 @@ internal sealed class LayoutBuilder(PendingSdkType type, TypeLayout? inherited, 
                 members.Add(propertyNode.Member);
                 return new PropertyNode(propertyNode.Name, propertyNode.Member);
             case MethodDraft action:
-                members.Add(action.Member);
-                return new MethodNode(action.Name, action.Member);
+                return new MethodNode(action.Name, action.Action);
             case SharedClassDraft sharedClass:
                 {
                     var shared = resolution.ShareClass(sharedClass.ClassName, sharedClass.Members, sharedClass.Where);

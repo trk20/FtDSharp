@@ -53,7 +53,7 @@ internal static class ReportWriter
                 text.Append($"{indent}- {propertyNode.Member.Value.SdkType} {propertyNode.Name}{(propertyNode.Member.Settable ? " (settable)" : "")} ← {Path(propertyNode.Member.Path)}\n");
                 break;
             case MethodNode action:
-                text.Append($"{indent}- void {action.Name}() ← {Path(action.Member.Path)}\n");
+                text.Append($"{indent}- void {action.Name}() ← {Path(action.Action.Path)}\n");
                 break;
             case SharedClassNode sharedClass:
                 text.Append($"{indent}- {sharedClass.Class.Name} {sharedClass.Name} ← {string.Join(", ", sharedClass.Keys.Select(k => k.Path.Package?.Name).Distinct())}\n");

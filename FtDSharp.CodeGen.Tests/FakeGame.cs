@@ -155,3 +155,21 @@ public class FakeTurretBase : Block
 }
 
 public class FakeTurretBlock : FakeTurretBase;
+
+public class LensData(uint id) : DataPackage(id)
+{
+    [UserEditable]
+    [Variable(0, "Target lens ID", "The lens to connect to")]
+    public VarIntClamp TargetLensId { get; } = new(-1, -1, int.MaxValue);
+
+    [UserEditable]
+    [Variable(1, "Range", "")]
+    public VarFloatClamp Range { get; } = new(1, 0, 10);
+}
+
+public class FakeLens : Block
+{
+    public LensData Data { get; set; } = new(1);
+}
+
+public class FakeMirrorLens : FakeLens;

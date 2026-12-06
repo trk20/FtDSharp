@@ -62,7 +62,7 @@ internal sealed class MemberTypeMapper(IReadOnlyList<EnumOverride> enumOverrides
     {
         if (Unmappable.TryGetValue(declared, out var reason)) return new UnsupportedMemberType(reason);
         if (declared == typeof(VarForceId)) return new SupportedMemberType(new ForceReferenceMemberType());
-        if (declared == typeof(VarEventTrigger)) return new SupportedMemberType(new TriggerMemberType());
+        if (declared == typeof(VarEventTrigger)) return new UnsupportedMemberType("event trigger outside a package; only package variables become actions");
         if (Primitives.TryGetValue(value, out var keyword)) return new SupportedMemberType(new PrimitiveMemberType(keyword));
         if (value == typeof(string)) return new SupportedMemberType(new TextMemberType());
         if (value == typeof(UnityEngine.Vector2)) return new SupportedMemberType(new NumericsMemberType("Vector2"));

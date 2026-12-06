@@ -15,8 +15,8 @@ public sealed class ScriptRuntime(ScriptCompiler compiler)
     private const int MaxLineLength = 2000;
 
     private readonly BehaviourHost _host = new(new WorkerGameState());
-    private readonly Dictionary<EntityHandle, LoadedScript> _running = [];
-    private readonly Dictionary<EntityHandle, LoadedScript> _starting = [];
+    private readonly Dictionary<EntityHandle<ConstructEntity>, LoadedScript> _running = [];
+    private readonly Dictionary<EntityHandle<ConstructEntity>, LoadedScript> _starting = [];
     private readonly List<(DeployRequest Request, Task<CompiledDeploy> Build)> _pending = [];
 
     /// <summary>Completes when every deploy accepted so far has finished compiling.</summary>
@@ -35,14 +35,14 @@ public sealed class ScriptRuntime(ScriptCompiler compiler)
         StartDeployed();
         ApplyFinishedDeploys(events);
         CollectLogs(events);
-        return new Reply(events, _host.GameState.DrainWrites());
+        return new Reply(events, _host.GameState.DrainWrites(), _host.GameState.DrainCalls());
     }
 
     private void UnloadDeparted()
     {
         foreach (var scripts in new[] { _running, _starting })
         {
-            foreach (var construct in scripts.Keys.Where(v => !_host.GameState.IsAlive(v)).ToArray())
+            foreach (var construct in scripts.Keys.Where(v => !_host.GameState.Constructs.IsAlive(v)).ToArray())
             {
                 scripts[construct].Unload();
                 scripts.Remove(construct);
@@ -79,7 +79,7 @@ public sealed class ScriptRuntime(ScriptCompiler compiler)
         var diagnostics = build.Diagnostics;
         if (build.Assembly is not { } assembly)
             return DeployResult.Refused(request.Id, request.Construct, build.Hash, diagnostics);
-        if (!_host.GameState.IsAlive(request.Construct))
+        if (!_host.GameState.Constructs.IsAlive(request.Construct))
             return DeployResult.Refused(request.Id, request.Construct, build.Hash, [.. diagnostics, "The construct is not in play."]);
 
         if (_starting.Remove(request.Construct, out var superseded)) superseded.Unload();
@@ -87,7 +87,7 @@ public sealed class ScriptRuntime(ScriptCompiler compiler)
         return new DeployResult(request.Id, request.Construct, true, build.Hash, diagnostics, build.Archive, build.ReadSet);
     }
 
-    public static string ContextName(EntityHandle construct, string hash) => $"Script {construct} {hash}";
+    public static string ContextName(EntityHandle<ConstructEntity> construct, string hash) => $"Script {construct} {hash}";
 
     private void CollectLogs(List<WorkerEvent> events)
     {

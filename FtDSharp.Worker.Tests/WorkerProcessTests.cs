@@ -8,7 +8,7 @@ namespace FtDSharp.Worker.Tests;
 /// <summary>Tests for the worker running as a separate process driven through the shared map.</summary>
 public class WorkerProcessTests
 {
-    private static readonly EntityHandle ConstructHandle = new(1, 0);
+    private static readonly EntityHandle<ConstructEntity> ConstructHandle = new(1, 0);
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(60);
 
     [Test]

@@ -47,7 +47,7 @@ internal static class SdkEmitter
         w.Block(type.BaseName is null ? $"public partial class {type.Name}" : $"public {modifiers}partial class {type.Name} : {type.BaseName}", () =>
         {
             if (type.BaseName is not null)
-                w.Line($"{(type.IsAbstract ? "private protected" : "internal")} {type.Name}(WorkerGameState gameState, EntityHandle handle) : base(gameState, handle) {{ }}");
+                w.Line($"{(type.IsAbstract ? "private protected" : "internal")} {type.Name}(WorkerGameState gameState, EntityHandle<BlockEntity> handle) : base(gameState, handle) {{ }}");
             foreach (var node in Ordered(type.Layout))
             {
                 w.Line();
@@ -100,9 +100,9 @@ internal static class SdkEmitter
                 Property(w, propertyNode.Name, propertyNode.Member.Value, propertyNode.Member.Settable, propertyNode.Member.Doc, [propertyNode.Member.Key], block,
                     $"{on}Read(Members.{propertyNode.Member.Key})", value => $"{on}Write(Members.{propertyNode.Member.Key}, {value})");
                 break;
-            case MethodNode action:
-                w.Doc(action.Member.Doc);
-                w.Line($"public void {action.Name}() => {on}Write(Members.{action.Member.Key}, 1u);");
+            case MethodNode method:
+                w.Doc(method.Action.Doc);
+                w.Line($"public void {method.Name}() => {on}Invoke(Actions.{method.Action.Key});");
                 break;
             case SharedClassNode sharedClass:
                 SharedClassKeys(w, sharedClass.Name, sharedClass.Class, sharedClass.Keys);
@@ -193,7 +193,7 @@ internal static class SdkEmitter
         w.Summary("Makes the SDK object for a block of each kind, so the runtime needs no reflection.");
         w.Block("internal static class BlockFactory", () =>
         {
-            w.Block("internal static Block Create(EntityKind kind, WorkerGameState gameState, EntityHandle handle) => kind switch", () =>
+            w.Block("internal static Block Create(EntityKind kind, WorkerGameState gameState, EntityHandle<BlockEntity> handle) => kind switch", () =>
             {
                 foreach (var type in schema.Types.Where(t => !t.IsAbstract && t.BaseName is not null))
                     w.Line($"EntityKind.{Plain(type.Name)} => new {type.Name}(gameState, handle),");

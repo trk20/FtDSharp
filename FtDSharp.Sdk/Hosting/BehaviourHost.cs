@@ -3,13 +3,13 @@ using FtDSharp.Routines;
 
 namespace FtDSharp.Hosting;
 
-internal sealed class BoundBehaviour(int id, string name, EntityHandle anchor, WorkerGameState gameState)
+internal sealed class BoundBehaviour(int id, string name, EntityHandle<ConstructEntity> anchor, WorkerGameState gameState)
 {
     private Routine? _body;
 
     internal int Id => id;
     internal string Name => name;
-    internal EntityHandle Anchor => anchor;
+    internal EntityHandle<ConstructEntity> Anchor => anchor;
     internal bool IsRunning => _body is { IsRunning: true };
 
     internal void Log(LogLevel level, string text) => gameState.Add(new LogCommand(id, level, text));
@@ -38,7 +38,7 @@ internal sealed class BehaviourHost(WorkerGameState gameState)
 {
     private readonly Scheduler _scheduler = new();
     private readonly List<BoundBehaviour> _instances = [];
-    private readonly Dictionary<int, (string Name, EntityHandle Anchor)> _bound = [];
+    private readonly Dictionary<int, (string Name, EntityHandle<ConstructEntity> Anchor)> _bound = [];
     private int _nextId;
 
     internal WorkerGameState GameState => gameState;
@@ -46,7 +46,7 @@ internal sealed class BehaviourHost(WorkerGameState gameState)
     /// <summary>
     /// Constructs a behaviour for a construct in the latest snapshot, and starts its body on the current tick.
     /// </summary>
-    internal BoundBehaviour Bind(ConstructBehaviourFactory behaviour, EntityHandle anchor)
+    internal BoundBehaviour Bind(ConstructBehaviourFactory behaviour, EntityHandle<ConstructEntity> anchor)
     {
         var instance = new BoundBehaviour(++_nextId, behaviour.Name, anchor, gameState);
         _instances.Add(instance);
@@ -56,7 +56,7 @@ internal sealed class BehaviourHost(WorkerGameState gameState)
             Routine body;
             try
             {
-                body = behaviour.Create(gameState.ConstructFor(anchor)).Run();
+                body = behaviour.Create(gameState.Constructs[anchor]).Run();
             }
             catch (Exception e)
             {
@@ -84,7 +84,7 @@ internal sealed class BehaviourHost(WorkerGameState gameState)
         gameState.Apply(snapshot);
         foreach (var instance in _instances.ToArray())
         {
-            if (gameState.IsAlive(instance.Anchor)) continue;
+            if (gameState.Constructs.IsAlive(instance.Anchor)) continue;
             instance.End();
             _instances.Remove(instance);
         }
@@ -97,7 +97,7 @@ internal sealed class BehaviourHost(WorkerGameState gameState)
     /// <summary>
     /// Name and anchor of every behaviour that has been bound, so that its last commands can still be routed after it ends.
     /// </summary>
-    internal (string Name, EntityHandle Anchor) Describe(int behaviourId) => _bound[behaviourId];
+    internal (string Name, EntityHandle<ConstructEntity> Anchor) Describe(int behaviourId) => _bound[behaviourId];
 
-    internal IReadOnlyList<BoundBehaviour> BoundTo(EntityHandle anchor) => _instances.FindAll(i => i.Anchor == anchor);
+    internal IReadOnlyList<BoundBehaviour> BoundTo(EntityHandle<ConstructEntity> anchor) => _instances.FindAll(i => i.Anchor == anchor);
 }

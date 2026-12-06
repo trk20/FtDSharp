@@ -11,6 +11,7 @@ internal static class ProtocolKeysEmitter
     [
         new("EntityKind.g.cs", Kinds(schema)),
         new("Members.g.cs", Members(schema)),
+        new("Actions.g.cs", Actions(schema)),
     ];
 
     private static string Kinds(Schema schema)
@@ -59,6 +60,24 @@ internal static class ProtocolKeysEmitter
             {
                 foreach (var m in members) w.Line($"MemberIds.{m.Key} => {m.Key},");
                 w.Line("_ => throw new System.ArgumentOutOfRangeException(nameof(id), id, \"No member has this id.\"),");
+            }, close: "};");
+        });
+        return w.ToString();
+    }
+
+    private static string Actions(Schema schema)
+    {
+        var w = FileHeader.Start(schema.Hash).Line("namespace FtDSharp.Protocol;").Line();
+        var actions = schema.Actions.OrderBy(a => a.Key, StringComparer.Ordinal).ToList();
+        w.Block("public static partial class Actions", () =>
+        {
+            foreach (var a in actions)
+                w.Line($"public static readonly ActionKey<NoArgument> {a.Key} = new({schema.ActionIds[a.Key]}, EntityKind.{Plain(a.Owner)});");
+            w.Line();
+            w.Block("private static partial ActionKey? GeneratedById(ushort id) => id switch", () =>
+            {
+                foreach (var a in actions) w.Line($"{schema.ActionIds[a.Key]} => {a.Key},");
+                w.Line("_ => null,");
             }, close: "};");
         });
         return w.ToString();

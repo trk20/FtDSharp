@@ -9,5 +9,5 @@ namespace FtDSharp.Mod;
 /// </summary>
 internal static class ConstructHandles
 {
-    public static EntityHandle Handle(MainConstruct construct) => new(construct.UniqueId, 0);
+    public static EntityHandle<ConstructEntity> Handle(MainConstruct construct) => new(construct.UniqueId, 0);
 }

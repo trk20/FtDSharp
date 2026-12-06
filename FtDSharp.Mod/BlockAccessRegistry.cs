@@ -6,19 +6,22 @@ using FtDSharp.Protocol;
 namespace FtDSharp.Mod;
 
 /// <summary>
-/// Registry of each block type's kind, and of each member's reader and writer.
-/// Filled by the generated <see cref="GeneratedBlockAccess"/>.
+/// Registry of each block type's kind, each member's reader and writer, and each action's runner.
+/// Filled by the generated <see cref="GeneratedBlockAccess"/> and by <see cref="HandWrittenBlockAccess"/>.
 /// </summary>
 internal sealed class BlockAccessRegistry
 {
     private readonly Dictionary<Type, EntityKind> _kinds = [];
     private readonly Dictionary<Type, EntityKind> _kindsOfBlockTypes = [];
     private readonly Dictionary<ushort, MemberAccess> _members = [];
+    private readonly Dictionary<ushort, ActionRunner> _actions = [];
     private readonly List<string> _privateGetterFailures = [];
 
     public int KindCount => _kinds.Count;
 
     public int MemberCount => _members.Count;
+
+    public int ActionCount => _actions.Count;
 
     /// <summary>Private properties whose getters could not be built, each with the reason.</summary>
     public IReadOnlyList<string> PrivateGetterFailures => _privateGetterFailures;
@@ -28,6 +31,14 @@ internal sealed class BlockAccessRegistry
     public void Member<TBlock, T>(MemberKey<T> key, Func<TBlock, T> read, Action<TBlock, T>? write = null)
         where TBlock : Block =>
         _members.Add(key.Id, new MemberAccess<TBlock, T>(key, read, write));
+
+    public void Action<TBlock>(ActionKey<NoArgument> key, Action<TBlock> run) where TBlock : Block =>
+        Action<TBlock, NoArgument>(key, (block, _) => run(block));
+
+    public void Action<TBlock, TArgument>(ActionKey<TArgument> key, Action<TBlock, TArgument> run)
+        where TBlock : Block
+        where TArgument : unmanaged =>
+        _actions.Add(key.Id, new ActionRunner<TBlock, TArgument>(key, run));
 
     /// <summary>
     /// Builds a getter for a property that the game doesn't make public. 
@@ -65,6 +76,35 @@ internal sealed class BlockAccessRegistry
     }
 
     public MemberAccess? Access(ushort id) => _members.TryGetValue(id, out var access) ? access : null;
+
+    public ActionRunner? Runner(ushort id) => _actions.TryGetValue(id, out var runner) ? runner : null;
+}
+
+/// <summary>Runner of an action on the game's blocks.</summary>
+internal abstract class ActionRunner
+{
+    public abstract ActionKey Key { get; }
+
+    /// <summary>
+    /// Runs a call from the worker on its block if the block is still alive. 
+    /// The block can die between the snapshot message and its reply.
+    /// </summary>
+    public abstract void Run(ActionCall call, Func<EntityHandle<BlockEntity>, Block?> resolve);
+}
+
+internal sealed class ActionRunner<TBlock, TArgument>(ActionKey<TArgument> key, Action<TBlock, TArgument> run) : ActionRunner
+    where TBlock : Block
+    where TArgument : unmanaged
+{
+    public override ActionKey Key => key;
+
+    public override void Run(ActionCall call, Func<EntityHandle<BlockEntity>, Block?> resolve)
+    {
+        // Calls are decoded by their key's id, and this runner is registered under the same id.
+        if (call is not ActionCall<TArgument> typed)
+            throw new InvalidOperationException($"Call of {key} carries {call.GetType().Name}, not a {typeof(TArgument).Name} argument.");
+        if (resolve(call.Block) is TBlock { IsAlive: true } block) run(block, typed.Argument);
+    }
 }
 
 /// <summary>Reader and writer of a member on the game's blocks.</summary>
@@ -79,13 +119,13 @@ internal abstract class MemberAccess
     /// Writes a column of values from the worker to living blocks. 
     /// Handles that no longer resolve to a living block are skipped since the block can die between the snapshot message and its reply.
     /// </summary>
-    public abstract void Apply(MemberColumn column, Func<EntityHandle, Block?> resolve);
+    public abstract void Apply(MemberColumn column, Func<EntityHandle<BlockEntity>, Block?> resolve);
 }
 
 internal abstract class MemberColumnBuilder
 {
     /// <summary>Adds the block's value when the block is of the member's type.</summary>
-    public abstract void Add(Block block, EntityHandle handle);
+    public abstract void Add(Block block, EntityHandle<BlockEntity> handle);
 
     /// <summary>The values added, or null when there are none.</summary>
     public abstract MemberColumn? Build();
@@ -98,7 +138,7 @@ internal sealed class MemberAccess<TBlock, T>(MemberKey<T> key, Func<TBlock, T> 
 
     public override MemberColumnBuilder StartColumn() => new Builder(key, read);
 
-    public override void Apply(MemberColumn column, Func<EntityHandle, Block?> resolve)
+    public override void Apply(MemberColumn column, Func<EntityHandle<BlockEntity>, Block?> resolve)
     {
         // Columns are decoded by their key's id, and this access is registered under the same id.
         if (column is not MemberColumn<T> typed)
@@ -112,10 +152,10 @@ internal sealed class MemberAccess<TBlock, T>(MemberKey<T> key, Func<TBlock, T> 
 
     private sealed class Builder(MemberKey<T> key, Func<TBlock, T> read) : MemberColumnBuilder
     {
-        private readonly List<EntityHandle> _handles = new();
+        private readonly List<EntityHandle<BlockEntity>> _handles = new();
         private readonly List<T> _values = new();
 
-        public override void Add(Block block, EntityHandle handle)
+        public override void Add(Block block, EntityHandle<BlockEntity> handle)
         {
             if (block is not TBlock typed) return;
             _handles.Add(handle);

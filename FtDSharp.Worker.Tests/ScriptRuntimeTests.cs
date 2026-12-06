@@ -9,7 +9,7 @@ namespace FtDSharp.Worker.Tests;
 public class ScriptRuntimeTests
 {
     private static readonly ScriptCompiler Compiler = SdkToolchain.CreateCompiler();
-    private static readonly EntityHandle ConstructHandle = new(1, 0);
+    private static readonly EntityHandle<ConstructEntity> ConstructHandle = new(1, 0);
     private static readonly ConstructRecord Ship = new(ConstructHandle, default, Vector3.Zero, Vector3.Zero, Quaternion.Identity);
 
     private static GameSnapshot At(long tick, params Request[] requests) =>

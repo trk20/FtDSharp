@@ -26,12 +26,12 @@ public abstract class Request
 }
 
 /// <summary>Request to compile the project at <see cref="ProjectPath"/> and (if it builds) replace the running script for that <see cref="Construct"/>.</summary>
-public sealed class DeployRequest(int id, EntityHandle construct, string projectPath) : Request
+public sealed class DeployRequest(int id, EntityHandle<ConstructEntity> construct, string projectPath) : Request
 {
     internal const int KindId = 1;
 
     public int Id => id;
-    public EntityHandle Construct => construct;
+    public EntityHandle<ConstructEntity> Construct => construct;
     public string ProjectPath => projectPath;
 
     private protected override int Kind => KindId;
@@ -43,7 +43,7 @@ public sealed class DeployRequest(int id, EntityHandle construct, string project
         writer.String(projectPath);
     }
 
-    internal static DeployRequest ReadPayload(ref MessageReader reader) => new(reader.Int(), reader.Handle(), reader.String());
+    internal static DeployRequest ReadPayload(ref MessageReader reader) => new(reader.Int(), reader.Handle<ConstructEntity>(), reader.String());
 }
 
 /// <summary>Event from the worker to the game, sent in its reply to a snapshot.</summary>
@@ -70,11 +70,11 @@ public abstract class WorkerEvent
 }
 
 /// <summary>Log line from a behaviour running on <see cref="Construct"/>.</summary>
-public sealed class LogEvent(EntityHandle construct, string behaviour, bool isError, string text) : WorkerEvent
+public sealed class LogEvent(EntityHandle<ConstructEntity> construct, string behaviour, bool isError, string text) : WorkerEvent
 {
     internal const int KindId = 1;
 
-    public EntityHandle Construct => construct;
+    public EntityHandle<ConstructEntity> Construct => construct;
     public string Behaviour => behaviour;
     public bool IsError => isError;
     public string Text => text;
@@ -89,7 +89,7 @@ public sealed class LogEvent(EntityHandle construct, string behaviour, bool isEr
         writer.String(text);
     }
 
-    internal static LogEvent ReadPayload(ref MessageReader reader) => new(reader.Handle(), reader.String(), reader.Bool(), reader.String());
+    internal static LogEvent ReadPayload(ref MessageReader reader) => new(reader.Handle<ConstructEntity>(), reader.String(), reader.Bool(), reader.String());
 
     public override string ToString() => $"{construct} {behaviour}{(isError ? " error" : "")}: {text}";
 }
@@ -100,20 +100,20 @@ public sealed class LogEvent(EntityHandle construct, string behaviour, bool isEr
 /// The project starts on the first snapshot after this result, so that snapshot already carries what it reads. 
 /// On failure, the previous script keeps running and <see cref="Diagnostics"/> shows the reason(s).
 /// </summary>
-public sealed class DeployResult(int requestId, EntityHandle construct, bool succeeded, string hash, IReadOnlyList<string> diagnostics, byte[] archive, ReadSet readSet)
+public sealed class DeployResult(int requestId, EntityHandle<ConstructEntity> construct, bool succeeded, string hash, IReadOnlyList<string> diagnostics, byte[] archive, ReadSet readSet)
     : WorkerEvent
 {
     internal const int KindId = 2;
 
     public int RequestId => requestId;
-    public EntityHandle Construct => construct;
+    public EntityHandle<ConstructEntity> Construct => construct;
     public bool Succeeded => succeeded;
     public string Hash => hash;
     public IReadOnlyList<string> Diagnostics => diagnostics;
     public byte[] Archive => archive;
     public ReadSet ReadSet => readSet;
 
-    public static DeployResult Refused(int requestId, EntityHandle construct, string hash, IReadOnlyList<string> diagnostics) =>
+    public static DeployResult Refused(int requestId, EntityHandle<ConstructEntity> construct, string hash, IReadOnlyList<string> diagnostics) =>
         new(requestId, construct, false, hash, diagnostics, [], ReadSet.Empty);
 
     private protected override int Kind => KindId;
@@ -133,7 +133,7 @@ public sealed class DeployResult(int requestId, EntityHandle construct, bool suc
     internal static DeployResult ReadPayload(ref MessageReader reader)
     {
         int requestId = reader.Int();
-        var construct = reader.Handle();
+        var construct = reader.Handle<ConstructEntity>();
         bool succeeded = reader.Bool();
         string hash = reader.String();
         var diagnostics = new string[reader.Int()];
@@ -194,15 +194,16 @@ public sealed class GameSnapshot(
 }
 
 /// <summary>
-/// Worker's answer to a snapshot: its events, and the member values that scripts wrote, for the game to apply before the
-/// next physics step.
+/// Worker's answer to a snapshot: its events, the member values that scripts wrote, and the actions they called in call order.
+/// The game applies the writes and then runs the calls, before the next physics step.
 /// </summary>
-public sealed class Reply(IReadOnlyList<WorkerEvent> events, IReadOnlyList<MemberColumn> writes)
+public sealed class Reply(IReadOnlyList<WorkerEvent> events, IReadOnlyList<MemberColumn> writes, IReadOnlyList<ActionCall> calls)
 {
-    public static Reply Empty { get; } = new([], []);
+    public static Reply Empty { get; } = new([], [], []);
 
     public IReadOnlyList<WorkerEvent> Events => events;
     public IReadOnlyList<MemberColumn> Writes => writes;
+    public IReadOnlyList<ActionCall> Calls => calls;
 
     internal int Write(Span<byte> region)
     {
@@ -210,6 +211,7 @@ public sealed class Reply(IReadOnlyList<WorkerEvent> events, IReadOnlyList<Membe
         writer.Int(events.Count);
         foreach (var e in events) e.Write(ref writer);
         MemberColumn.WriteAll(ref writer, writes);
+        ActionCall.WriteAll(ref writer, calls);
         return writer.Position;
     }
 
@@ -218,6 +220,7 @@ public sealed class Reply(IReadOnlyList<WorkerEvent> events, IReadOnlyList<Membe
         var reader = new MessageReader(region);
         var events = new WorkerEvent[reader.Int()];
         for (int i = 0; i < events.Length; i++) events[i] = WorkerEvent.Read(ref reader);
-        return new Reply(events, MemberColumn.ReadAll(ref reader));
+        var writes = MemberColumn.ReadAll(ref reader);
+        return new Reply(events, writes, ActionCall.ReadAll(ref reader));
     }
 }

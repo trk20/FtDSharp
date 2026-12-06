@@ -9,10 +9,13 @@ internal sealed record Schema(
     ImmutableArray<SharedClass> SharedClasses,
     ImmutableArray<EnumType> Enums,
     ImmutableDictionary<string, ushort> Ids,
+    ImmutableDictionary<string, ushort> ActionIds,
     ImmutableDictionary<string, string> EnumSummaries,
     string Hash)
 {
     public IEnumerable<GameMember> Members => Types.SelectMany(t => t.Members);
+
+    public IEnumerable<GameAction> Actions => Types.SelectMany(t => t.Actions);
 }
 
 /// <summary>
@@ -27,6 +30,7 @@ internal sealed record SdkBlockClass(
     bool IsSealed,
     DocComment? Doc,
     ImmutableArray<GameMember> Members,
+    ImmutableArray<GameAction> Actions,
     ImmutableArray<LayoutNode> Layout);
 
 /// <summary>
@@ -34,6 +38,9 @@ internal sealed record SdkBlockClass(
 /// changes. <see cref="Owner"/> is the owning SDK type.
 /// </summary>
 internal sealed record GameMember(string Key, string Owner, MemberType Value, GamePath Path, bool Settable, DocComment Doc);
+
+/// <summary>Event trigger that scripts call as a method. <see cref="Key"/> and <see cref="Owner"/> work as on <see cref="GameMember"/>.</summary>
+internal sealed record GameAction(string Key, string Owner, GamePath Path, DocComment Doc);
 
 /// <summary>Route from a block type to a value: an optional package property, then the member.</summary>
 internal sealed record GamePath(Type BlockType, PropertyInfo? Package, PropertyInfo Member, bool ThroughVar)
@@ -49,8 +56,8 @@ internal abstract record LayoutNode(string Name);
 
 internal sealed record PropertyNode(string Name, GameMember Member) : LayoutNode(Name);
 
-/// <summary>Method that fires an event trigger.</summary>
-internal sealed record MethodNode(string Name, GameMember Member) : LayoutNode(Name);
+/// <summary>Method that calls an action.</summary>
+internal sealed record MethodNode(string Name, GameAction Action) : LayoutNode(Name);
 
 /// <summary>
 /// Property that holds a shared class. <see cref="Keys"/> are the keys of this place's members, in the shared class's

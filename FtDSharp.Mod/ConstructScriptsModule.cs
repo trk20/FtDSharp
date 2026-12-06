@@ -40,7 +40,7 @@ public class ConstructScriptsModule(MainConstruct construct) : MainConstructModu
 
     public ScriptConsole Console { get; } = new();
 
-    public EntityHandle Handle => ConstructHandles.Handle(_construct);
+    public EntityHandle<ConstructEntity> Handle => ConstructHandles.Handle(_construct);
 
     /// <summary>Full set of what the running project reads, so snapshots can know to carry it. </summary>
     public ReadSet ReadSet { get; private set; } = ReadSet.Empty;

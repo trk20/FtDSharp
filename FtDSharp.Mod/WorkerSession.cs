@@ -20,8 +20,9 @@ internal sealed class WorkerSession(HostLink link, BlockAccessRegistry registry,
 
     private readonly ScriptClock _clock = new();
     private readonly List<Request> _requests = new();
-    private readonly Dictionary<EntityHandle, ConstructScriptsModule> _modulesInLastSnapshot = new();
+    private readonly Dictionary<EntityHandle<ConstructEntity>, ConstructScriptsModule> _modulesInLastSnapshot = new();
     private readonly HashSet<ushort> _failedMembers = [];
+    private readonly HashSet<ushort> _failedActions = [];
     private long _tick;
     private int _nextRequestId = 1;
     private bool _awaitingReply;
@@ -49,7 +50,7 @@ internal sealed class WorkerSession(HostLink link, BlockAccessRegistry registry,
         for (int i = 0; i < constructs.Count; i++)
         {
             MainConstruct construct = constructs[i];
-            EntityHandle handle = ConstructHandles.Handle(construct);
+            EntityHandle<ConstructEntity> handle = ConstructHandles.Handle(construct);
             UnityEngine.Transform transform = construct.myTransform;
             records[i] = new ConstructRecord(handle, ForceHandles.Of(construct.GetForceID()), UnityValues.ToNumerics(transform.position), UnityValues.ToNumerics(VelocityOf(construct)), UnityValues.ToNumerics(transform.rotation));
             inPlay.Add(construct);
@@ -79,7 +80,7 @@ internal sealed class WorkerSession(HostLink link, BlockAccessRegistry registry,
     }
 
     /// <summary>Adds the construct's living blocks of the kinds it reads and their values of the members it reads.</summary>
-    private void AddBlocks(MainConstruct construct, EntityHandle constructHandle, ReadSet reads, List<BlockRecord> records, Dictionary<ushort, MemberColumnBuilder> columns)
+    private void AddBlocks(MainConstruct construct, EntityHandle<ConstructEntity> constructHandle, ReadSet reads, List<BlockRecord> records, Dictionary<ushort, MemberColumnBuilder> columns)
     {
         var builders = new List<(ushort Id, MemberColumnBuilder Column)>();
         foreach (ushort id in reads.Members)
@@ -95,13 +96,13 @@ internal sealed class WorkerSession(HostLink link, BlockAccessRegistry registry,
             foreach (Block block in pair.Value)
             {
                 if (!block.IsAlive) continue;
-                EntityHandle handle = blocks.Handles.Of(block);
+                EntityHandle<BlockEntity> handle = blocks.Handles.Of(block);
                 records.Add(new BlockRecord(handle, constructHandle, pair.Key));
                 foreach (var (id, column) in builders)
                 {
                     if (_failedMembers.Contains(id)) continue;
                     try { column.Add(block, handle); }
-                    catch (Exception ex) { TurnOff(id, $"reading it from {block.GetType().Name}", ex); }
+                    catch (Exception ex) { TurnOffMember(id, $"reading it from {block.GetType().Name}", ex); }
                 }
             }
         }
@@ -118,9 +119,15 @@ internal sealed class WorkerSession(HostLink link, BlockAccessRegistry registry,
     }
 
     /// <summary>Stops reading and writing a member whose game access failed so the rest keep working.</summary>
-    private void TurnOff(ushort member, string doing, Exception ex)
+    private void TurnOffMember(ushort member, string doing, Exception ex)
     {
         if (_failedMembers.Add(member)) log($"Member {member} failed while {doing} and is turned off: {ex}");
+    }
+
+    /// <summary>Stops running an action whose game access failed so the rest keep working.</summary>
+    private void TurnOffAction(ushort action, Exception ex)
+    {
+        if (_failedActions.Add(action)) log($"Action {action} failed and is turned off: {ex}");
     }
 
     /// <summary>
@@ -149,6 +156,7 @@ internal sealed class WorkerSession(HostLink link, BlockAccessRegistry registry,
         Reply reply = link.ReadReply();
         foreach (WorkerEvent e in reply.Events) Route(e);
         foreach (MemberColumn write in reply.Writes) Apply(write);
+        foreach (ActionCall call in reply.Calls) Run(call);
     }
 
     private void Apply(MemberColumn write)
@@ -156,7 +164,15 @@ internal sealed class WorkerSession(HostLink link, BlockAccessRegistry registry,
         ushort id = write.Key.Id;
         if (_failedMembers.Contains(id) || registry.Access(id) is not { } access) return;
         try { access.Apply(write, blocks.Handles.Resolve); }
-        catch (Exception ex) { TurnOff(id, "writing it", ex); }
+        catch (Exception ex) { TurnOffMember(id, "writing it", ex); }
+    }
+
+    private void Run(ActionCall call)
+    {
+        ushort id = call.Key.Id;
+        if (_failedActions.Contains(id) || registry.Runner(id) is not { } runner) return;
+        try { runner.Run(call, blocks.Handles.Resolve); }
+        catch (Exception ex) { TurnOffAction(id, ex); }
     }
 
     private void Route(WorkerEvent e)

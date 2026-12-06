@@ -32,11 +32,14 @@ public ref struct MessageWriter
         Float(value.Z);
     }
 
-    public void Handle(EntityHandle handle)
+    public void Handle<TEntity>(EntityHandle<TEntity> handle)
     {
         Int(handle.Index);
         Int(handle.Generation);
     }
+
+    /// <summary>Writes a single value as its bytes in memory, unaligned.</summary>
+    public void Value<T>(T value) where T : unmanaged => MemoryMarshal.Write(Take(ElementSize<T>.Bytes), ref value);
 
     public void String(string value)
     {
@@ -105,7 +108,8 @@ public ref struct MessageReader
     public double Double() => BitConverter.Int64BitsToDouble(Long());
     public float Float() => BitConverter.Int32BitsToSingle(Int());
     public System.Numerics.Vector3 Vector3() => new(Float(), Float(), Float());
-    public EntityHandle Handle() => new(Int(), Int());
+    public EntityHandle<TEntity> Handle<TEntity>() => new(Int(), Int());
+    public T Value<T>() where T : unmanaged => MemoryMarshal.Read<T>(Take(ElementSize<T>.Bytes));
     public string String() => Encoding.UTF8.GetString(Take(Int()));
     public byte[] Bytes() => Take(Int()).ToArray();
 

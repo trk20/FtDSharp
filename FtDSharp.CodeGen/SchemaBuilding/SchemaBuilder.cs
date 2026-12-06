@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Security.Cryptography;
 using System.Text;
+using BrilliantSkies.DataManagement.Vars;
 using FtDSharp.CodeGen.Overrides;
 using FtDSharp.CodeGen.Scanning;
 
@@ -25,7 +26,7 @@ internal sealed record OmittedMember(string Type, string Member, string Reason);
 /// <summary>Builds the schema from scanned game and overrides. All generation rules live here.</summary>
 internal static class SchemaBuilder
 {
-    /// <summary>Ids below this are for hand-written members.</summary>
+    /// <summary>Ids below this are for hand-written members and actions.</summary>
     public const ushort FirstGeneratedId = 1000;
 
     public static (Schema Schema, GenerationReport Report) Build(ScannedGame scanned, MappingOverrides overrides) =>
@@ -45,7 +46,7 @@ internal sealed class SchemaBuildState(ScannedGame scanned, MappingOverrides ove
     /// <summary>
     /// Members of the hand-written <c>Block</c> class and of <c>object</c>. Generated members must not hide them.
     /// </summary>
-    private static readonly HashSet<string> ReservedMembers = ["IsAlive", "Equals", "GetHashCode", "ToString", "GetType", "GameState", "Handle", "Read", "Write"];
+    private static readonly HashSet<string> ReservedMembers = ["IsAlive", "Equals", "GetHashCode", "ToString", "GetType", "GameState", "Handle", "Read", "Write", "Invoke"];
 
     /// <summary>Hand-written SDK types. Generated types must not use the same names.</summary>
     private static readonly string[] ReservedTypes = ["Behaviour", "Construct", "Duration", "Routine", "Script", "Tick", "Ticks", "Color", "ReadsAttribute"];
@@ -63,12 +64,14 @@ internal sealed class SchemaBuildState(ScannedGame scanned, MappingOverrides ove
     private readonly Dictionary<string, TypeLayout> _layouts = [];
     private Dictionary<Type, MergedTypeOverrides> _typeOverrides = [];
     private List<ScannedItem> _placed = [];
+    private List<PendingSdkType> _planned = [];
 
     public (Schema, GenerationReport) Run()
     {
         _typeOverrides = IndexTypeOverrides();
         _placed = PlacedItems();
         var planned = Plan();
+        _planned = planned;
         var appearing = ItemsByKind(planned);
         var types = planned.Select(p =>
         {
@@ -77,14 +80,16 @@ internal sealed class SchemaBuildState(ScannedGame scanned, MappingOverrides ove
             return Build(p, isAbstract, isSealed, TypeDoc(p, appearing[p], planned, _merged));
         }).ToList();
         ReportUnusedOverrides();
-        var ids = AssignIds(types);
+        var ids = AssignIds(types.SelectMany(t => t.Members).Select(m => m.Key), "members");
+        var actionIds = AssignIds(types.SelectMany(t => t.Actions).Select(a => a.Key), "actions");
         var schema = new Schema(
             [.. types],
             [.. _sharedClasses.Values.Select(g => g.Class).OrderBy(g => g.Name, StringComparer.Ordinal)],
             [.. _values.Enums],
             ids,
+            actionIds,
             EnumSummaries(types),
-            Hash(types, ids));
+            Hash(types, ids, actionIds));
         CheckTypeNames(schema);
         if (_undocumented.Count > 0)
             _notes.Add($"{_undocumented.Distinct().Count()} members have no text in the game, so their summary is their name: {string.Join(", ", _undocumented.Distinct())}.");
@@ -376,7 +381,7 @@ internal sealed class SchemaBuildState(ScannedGame scanned, MappingOverrides ove
         _layouts[type.Name] = built.Info;
         foreach (var reserved in built.Nodes.Select(n => n.Name.TrimStart('@')).Where(ReservedMembers.Contains))
             _errors.Add(new GenerationError($"{type.Name}: member {reserved} would hide a member of the hand-written Block; rename it."));
-        return new SdkBlockClass(type.Name, type.Game, type.Base?.Name, isAbstract, isSealed, doc, built.Members, built.Nodes);
+        return new SdkBlockClass(type.Name, type.Game, type.Base?.Name, isAbstract, isSealed, doc, built.Members, built.Actions, built.Nodes);
     }
 
     private void AddReadable(PendingSdkType type, MergedTypeOverrides? owner, ScannedReadable readable, LayoutBuilder layout)
@@ -469,12 +474,12 @@ internal sealed class SchemaBuildState(ScannedGame scanned, MappingOverrides ove
             if (varOverride is not null) _used.Add(varOverride);
             var path = $"{property.Name}.{v.Property.Name}";
             if (Excluded(type, path, varOverride) || !Supported(type, path, varOverride)) continue;
-            if (!TryMap(type, path, v.ValueType, v.Property.PropertyType, out var value)) continue;
-            if (value is TriggerMemberType)
+            if (v.Property.PropertyType == typeof(VarEventTrigger))
             {
                 AddAction(type, property, v, varOverride, layout, path);
                 continue;
             }
+            if (!TryMap(type, path, v.ValueType, v.Property.PropertyType, varOverride, out var value)) continue;
             var name = CSharpIdentifiers.Escape(varOverride?.Name ?? v.Property.Name);
             var lifted = varOverride?.LiftedName is { } lift ? CSharpIdentifiers.Escape(lift(alias)) : null;
             if (varOverride?.ReplacedSummary is null) NoteIfUndocumented(type, lifted ?? name, v.UiLabels);
@@ -523,14 +528,12 @@ internal sealed class SchemaBuildState(ScannedGame scanned, MappingOverrides ove
             OmittedMember(type, path, "event trigger; becomes a method when overrides names it");
             return;
         }
-        var member = new GameMember(
+        var gameAction = new GameAction(
             $"{TypeNames.Simple(type.Game)}_{package.Name}_{v.Property.Name}",
             type.Name,
-            new TriggerMemberType(),
             new GamePath(type.Game, package, v.Property, v.IsVar),
-            Settable: true,
             new DocComment(action.Summary));
-        layout.AddAction(CSharpIdentifiers.Escape(action.Name), member, $"{path}, as a method");
+        layout.AddAction(CSharpIdentifiers.Escape(action.Name), gameAction, $"{path}, as a method");
     }
 
     private void MarkVarOverrides(PackageOverride? packageOverride, PackageOverride? declaring, PackageTypeOverride? rule, ScannedPackage package)
@@ -563,8 +566,12 @@ internal sealed class SchemaBuildState(ScannedGame scanned, MappingOverrides ove
         return true;
     }
 
-    private bool TryMap(PendingSdkType type, string member, Type valueType, Type declared, out MemberType value)
+    private bool TryMap(PendingSdkType type, string member, Type valueType, Type declared, out MemberType value) =>
+        TryMap(type, member, valueType, declared, memberOverride: null, out value);
+
+    private bool TryMap(PendingSdkType type, string member, Type valueType, Type declared, MemberOverride? memberOverride, out MemberType value)
     {
+        if (memberOverride?.BlockReference is { } reference) return TryMapBlockReference(type, member, valueType, reference, memberOverride.SourceLocation, out value);
         switch (_values.Map(valueType, declared))
         {
             case SupportedMemberType mapped:
@@ -576,6 +583,24 @@ internal sealed class SchemaBuildState(ScannedGame scanned, MappingOverrides ove
         }
         value = null!;
         return false;
+    }
+
+    private bool TryMapBlockReference(PendingSdkType type, string member, Type valueType, (Type Target, int None) reference, SourceLocation source, out MemberType value)
+    {
+        value = null!;
+        if (valueType != typeof(int))
+        {
+            _errors.Add(new GenerationError($"{type.Game.Name}.{member} holds {TypeNames.Simple(valueType)}, not an int block id.", source));
+            return false;
+        }
+        // Only a type with an SDK class of its own, because the game side finds the block by testing each kind's blocks against the target type.
+        if (_planned.FirstOrDefault(p => p.Game == reference.Target) is not { } target)
+        {
+            _errors.Add(new GenerationError($"{type.Game.Name}.{member} refers to {reference.Target.Name}, which has no SDK class of its own.", source));
+            return false;
+        }
+        value = new BlockReferenceMemberType(target.Name, reference.Target, reference.None);
+        return true;
     }
 
     private bool Excluded(PendingSdkType type, string member, MemberOverride? memberOverride)
@@ -709,23 +734,26 @@ internal sealed class SchemaBuildState(ScannedGame scanned, MappingOverrides ove
             _errors.Add(new GenerationError("The enum or enum-like class is not used by any generated member.", source));
     }
 
-    private ImmutableDictionary<string, ushort> AssignIds(List<SdkBlockClass> types)
+    /// <param name="what">Plural of what the keys belong to, for the error message.</param>
+    private ImmutableDictionary<string, ushort> AssignIds(IEnumerable<string> keys, string what)
     {
         var ids = ImmutableDictionary.CreateBuilder<string, ushort>(StringComparer.Ordinal);
         ushort next = SchemaBuilder.FirstGeneratedId;
-        foreach (var key in types.SelectMany(t => t.Members).Select(m => m.Key).Order(StringComparer.Ordinal))
+        foreach (var key in keys.Order(StringComparer.Ordinal))
         {
-            if (!ids.TryAdd(key, next++)) _errors.Add(new GenerationError($"Two members share the protocol key {key}; rename one of their types."));
+            if (!ids.TryAdd(key, next++)) _errors.Add(new GenerationError($"Two {what} share the protocol key {key}; rename one of their types."));
         }
         return ids.ToImmutable();
     }
 
-    private static string Hash(List<SdkBlockClass> types, IReadOnlyDictionary<string, ushort> ids)
+    private static string Hash(List<SdkBlockClass> types, IReadOnlyDictionary<string, ushort> ids, IReadOnlyDictionary<string, ushort> actionIds)
     {
         var text = new StringBuilder();
         foreach (var type in types) text.Append("kind ").Append(type.Name).Append(' ').Append(type.BaseName).Append('\n');
         foreach (var member in types.SelectMany(t => t.Members).OrderBy(m => m.Key, StringComparer.Ordinal))
             text.Append(ids.GetValueOrDefault(member.Key)).Append(' ').Append(member.Key).Append(' ').Append(member.Value.KeyType).Append('\n');
+        foreach (var action in types.SelectMany(t => t.Actions).OrderBy(a => a.Key, StringComparer.Ordinal))
+            text.Append("action ").Append(actionIds.GetValueOrDefault(action.Key)).Append(' ').Append(action.Key).Append('\n');
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())))[..16];
     }
 

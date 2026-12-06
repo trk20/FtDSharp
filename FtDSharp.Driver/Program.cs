@@ -13,7 +13,7 @@ if (args is not [var projectFolder] || !Directory.Exists(projectFolder))
 }
 projectFolder = Path.GetFullPath(projectFolder);
 
-var construct = new EntityHandle(1, 0);
+var construct = new EntityHandle<ConstructEntity>(1, 0);
 var commands = new BlockingCollection<string>();
 var input = new Thread(() =>
 {

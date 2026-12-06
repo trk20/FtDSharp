@@ -306,6 +306,9 @@ internal sealed class MemberOverride(SourceLocation source)
     /// <summary>Summary that replaces the one from the game's label.</summary>
     public string? ReplacedSummary { get; private set; }
 
+    /// <summary>Block type that the member's id refers to, and the id that the game stores for no block.</summary>
+    public (Type Target, int None)? BlockReference { get; private set; }
+
     public MemberOverride Rename(string name)
     {
         Name = name;
@@ -336,6 +339,16 @@ internal sealed class MemberOverride(SourceLocation source)
     public MemberOverride OnlyWhere(params string[] flags)
     {
         OnlyWhereFlags = [.. flags];
+        return this;
+    }
+
+    /// <summary>
+    /// Treat the member's integer as the id of a <typeparamref name="TTarget"/> on the same construct, so scripts get the block itself. 
+    /// <paramref name="none"/> is the id that the game stores for no block.
+    /// </summary>
+    public MemberOverride AsBlockReference<TTarget>(int none) where TTarget : Block
+    {
+        BlockReference = (typeof(TTarget), none);
         return this;
     }
 

@@ -261,10 +261,44 @@ public class SchemaBuilderTests
         var (schema, report) = Build(overrides, typeof(FakeDispenser));
 
         report.Errors.ShouldBeEmpty();
-        var action = Type(schema, nameof(FakeDispenser)).Layout.OfType<MethodNode>().ShouldHaveSingleItem();
-        action.Name.ShouldBe("Deploy");
-        action.Member.Settable.ShouldBeTrue();
+        var dispenser = Type(schema, nameof(FakeDispenser));
+        var method = dispenser.Layout.OfType<MethodNode>().ShouldHaveSingleItem();
+        method.Name.ShouldBe("Deploy");
+        dispenser.Actions.ShouldBe([method.Action]);
+        dispenser.Members.ShouldBeEmpty();
         report.OmittedMembers.ShouldContain(d => d.Member == "Data.ResetNow");
+        await Task.CompletedTask;
+    }
+
+    [Test]
+    public async Task A_block_id_becomes_a_reference_to_the_SDK_class_of_its_block_type()
+    {
+        var overrides = new MappingOverrides()
+            .Type<FakeLens>(t => t.Rename("Lens").Package(nameof(FakeLens.Data), p => p
+                .Var(nameof(LensData.TargetLensId), m => m.AsBlockReference<FakeLens>(none: -1).Rename("Target"))));
+        var (schema, report) = Build(overrides, typeof(FakeLens));
+
+        report.Errors.ShouldBeEmpty();
+        var target = Type(schema, "Lens").Members.Single(m => m.Path.Member.Name == nameof(LensData.TargetLensId));
+        target.Value.ShouldBe(new BlockReferenceMemberType("Lens", typeof(FakeLens), -1));
+        target.Value.SdkType.ShouldBe("Lens?");
+        await Task.CompletedTask;
+    }
+
+    [Test]
+    public async Task A_block_reference_needs_an_int_id_and_a_target_with_an_SDK_class_of_its_own()
+    {
+        var overrides = new MappingOverrides()
+            .Type<FakeMirrorLens>(t => t.Merge())
+            .Type<FakeLens>(t => t.Package(nameof(FakeLens.Data), p => p
+                .Var(nameof(LensData.TargetLensId), m => m.AsBlockReference<FakeMirrorLens>(none: -1))
+                .Var(nameof(LensData.Range), m => m.AsBlockReference<FakeLens>(none: -1))));
+        var (_, report) = Build(overrides, typeof(FakeLens), typeof(FakeMirrorLens));
+
+        report.Errors.Select(e => e.Text).ShouldBe([
+            $"{nameof(FakeLens)}.Data.{nameof(LensData.TargetLensId)} refers to {nameof(FakeMirrorLens)}, which has no SDK class of its own.",
+            $"{nameof(FakeLens)}.Data.{nameof(LensData.Range)} holds Single, not an int block id.",
+        ], ignoreOrder: true);
         await Task.CompletedTask;
     }
 

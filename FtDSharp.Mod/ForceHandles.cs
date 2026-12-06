@@ -10,11 +10,11 @@ namespace FtDSharp.Mod;
 /// </summary>
 internal static class ForceHandles
 {
-    public static EntityHandle Of(Force? force) => force is null ? default : Of(force.Id);
+    public static EntityHandle<ForceEntity> Of(Force? force) => force is null ? default : Of(force.Id);
 
-    public static EntityHandle Of(ObjectId id) => id.HasNoLinkage ? default : new EntityHandle(id.Id, 0);
+    public static EntityHandle<ForceEntity> Of(ObjectId id) => id.HasNoLinkage ? default : new EntityHandle<ForceEntity>(id.Id, 0);
 
     /// <summary>The force, or null when the handle refers to no force or to one that has been deleted.</summary>
-    public static Force? Resolve(EntityHandle handle) =>
+    public static Force? Resolve(EntityHandle<ForceEntity> handle) =>
         handle == default ? null : ForceManager.Instance.GetForceByID(new ObjectId(handle.Index)) is { Deleted: false } force ? force : null;
 }

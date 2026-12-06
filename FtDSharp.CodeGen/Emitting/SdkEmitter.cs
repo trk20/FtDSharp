@@ -97,7 +97,7 @@ internal static class SdkEmitter
         switch (node)
         {
             case PropertyNode propertyNode:
-                Property(w, propertyNode.Name, propertyNode.Member.Value, propertyNode.Member.Settable, propertyNode.Member.Doc, [propertyNode.Member.Key],
+                Property(w, propertyNode.Name, propertyNode.Member.Value, propertyNode.Member.Settable, propertyNode.Member.Doc, [propertyNode.Member.Key], block,
                     $"{on}Read(Members.{propertyNode.Member.Key})", value => $"{on}Write(Members.{propertyNode.Member.Key}, {value})");
                 break;
             case MethodNode action:
@@ -127,13 +127,14 @@ internal static class SdkEmitter
     private static void SharedClassKeys(CodeWriter w, string name, SharedClass sharedClass, IReadOnlyList<GameMember> keys) =>
         w.Line($"private static readonly {sharedClass.Name}.SharedClassKeys {Plain(name)}SharedClassKeys = new({string.Join(", ", keys.Select(k => $"Members.{k.Key}"))});");
 
-    private static void Property(CodeWriter w, string name, MemberType value, bool settable, DocComment doc, IEnumerable<string> keys, string read, Func<string, string> write)
+    /// <param name="block">Expression for the block instance that holds the member.</param>
+    private static void Property(CodeWriter w, string name, MemberType value, bool settable, DocComment doc, IEnumerable<string> keys, string block, string read, Func<string, string> write)
     {
         w.Doc(doc);
         w.Line($"[Reads({string.Join(", ", keys.Select(k => $"MemberIds.{k}"))})]");
         w.Block($"public {value.SdkType} {name}", () =>
         {
-            w.Line($"get => {value.ToSdk(read)};");
+            w.Line($"get => {value.ToSdk(read, block)};");
             if (settable) w.Line($"set => {write(value.ToProtocol("value"))};");
         });
     }
@@ -158,7 +159,7 @@ internal static class SdkEmitter
                 var member = sharedClass.Members[i];
                 var keys = places.Where(p => p.Count > i).Select(p => p[i].Key);
                 w.Line();
-                Property(w, member.Name, member.Value, member.Settable, member.Doc, keys,
+                Property(w, member.Name, member.Value, member.Settable, member.Doc, keys, "_block",
                     $"_block.Read(_slots.{Plain(member.Name)})", value => $"_block.Write(_slots.{Plain(member.Name)}, {value})");
             }
             w.Line();

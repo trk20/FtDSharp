@@ -148,12 +148,15 @@ public sealed class DeployResult(int requestId, EntityHandle construct, bool suc
 
 /// <summary>
 /// Snapshot of game state that the game publishes at each script tick, with the requests made since the last one.
+/// <see cref="Forces"/> lists every force, in play or not, so that references to forces can be resolved.
 /// <see cref="Blocks"/> lists the living blocks that projects read, and <see cref="Columns"/> holds the values of the members they read.
 /// </summary>
-public sealed class GameSnapshot(TickTime time, ConstructRecord[] constructs, BlockRecord[] blocks, IReadOnlyList<MemberColumn> columns, IReadOnlyList<Request> requests)
+public sealed class GameSnapshot(
+    TickTime time, ConstructRecord[] constructs, ForceRecord[] forces, BlockRecord[] blocks, IReadOnlyList<MemberColumn> columns, IReadOnlyList<Request> requests)
 {
     public TickTime Time => time;
     public ConstructRecord[] Constructs => constructs;
+    public ForceRecord[] Forces => forces;
     public BlockRecord[] Blocks => blocks;
     public IReadOnlyList<MemberColumn> Columns => columns;
     public IReadOnlyList<Request> Requests => requests;
@@ -166,6 +169,8 @@ public sealed class GameSnapshot(TickTime time, ConstructRecord[] constructs, Bl
         writer.Double(time.DeltaTime);
         writer.Double(time.RealTime);
         writer.Records(constructs);
+        writer.Int(forces.Length);
+        foreach (var force in forces) force.Write(ref writer);
         writer.Records(blocks);
         MemberColumn.WriteAll(ref writer, columns);
         writer.Int(requests.Count);
@@ -178,11 +183,13 @@ public sealed class GameSnapshot(TickTime time, ConstructRecord[] constructs, Bl
         var reader = new MessageReader(region);
         var time = new TickTime(reader.Long(), reader.Double(), reader.Double(), reader.Double());
         var constructs = reader.Records<ConstructRecord>();
+        var forces = new ForceRecord[reader.Int()];
+        for (int i = 0; i < forces.Length; i++) forces[i] = ForceRecord.Read(ref reader);
         var blocks = reader.Records<BlockRecord>();
         var columns = MemberColumn.ReadAll(ref reader);
         var requests = new Request[reader.Int()];
         for (int i = 0; i < requests.Length; i++) requests[i] = Request.Read(ref reader);
-        return new GameSnapshot(time, constructs, blocks, columns, requests);
+        return new GameSnapshot(time, constructs, forces, blocks, columns, requests);
     }
 }
 

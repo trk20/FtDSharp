@@ -69,5 +69,5 @@ internal static class ReportWriter
     }
 
     private static string Path(GamePath path) =>
-        path.Package is null ? path.Member.Name : $"{path.Package.Name}.{path.Member.Name}";
+        path.Package is null ? path.Member.Name : $"{path.Package.Name}{(path.IsPackagePrivate ? " (private)" : "")}.{path.Member.Name}";
 }

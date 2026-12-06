@@ -45,7 +45,7 @@ public class WorkerProcessTests
         {
             double time = ++_tick * ScriptClock.Interval;
             var tickTime = new TickTime(_tick, time, ScriptClock.Interval, time);
-            link.Publish(new GameSnapshot(tickTime, [new ConstructRecord(ConstructHandle, Vector3.Zero, Vector3.Zero, Quaternion.Identity)], [], [], requests));
+            link.Publish(new GameSnapshot(tickTime, [new ConstructRecord(ConstructHandle, default, Vector3.Zero, Vector3.Zero, Quaternion.Identity)], [], [], [], requests));
             link.WaitForReply(Patience).ShouldBeTrue($"no reply to tick {_tick}");
             foreach (var e in link.ReadReply().Events) _received.Enqueue(e);
         }

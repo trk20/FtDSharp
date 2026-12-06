@@ -23,6 +23,14 @@ public ref struct MessageWriter
     public void Long(long value) => BinaryPrimitives.WriteInt64LittleEndian(Take(8), value);
     public void Bool(bool value) => Take(1)[0] = value ? (byte)1 : (byte)0;
     public void Double(double value) => Long(BitConverter.DoubleToInt64Bits(value));
+    public void Float(float value) => Int(BitConverter.SingleToInt32Bits(value));
+
+    public void Vector3(System.Numerics.Vector3 value)
+    {
+        Float(value.X);
+        Float(value.Y);
+        Float(value.Z);
+    }
 
     public void Handle(EntityHandle handle)
     {
@@ -95,6 +103,8 @@ public ref struct MessageReader
     public long Long() => BinaryPrimitives.ReadInt64LittleEndian(Take(8));
     public bool Bool() => Take(1)[0] != 0;
     public double Double() => BitConverter.Int64BitsToDouble(Long());
+    public float Float() => BitConverter.Int32BitsToSingle(Int());
+    public System.Numerics.Vector3 Vector3() => new(Float(), Float(), Float());
     public EntityHandle Handle() => new(Int(), Int());
     public string String() => Encoding.UTF8.GetString(Take(Int()));
     public byte[] Bytes() => Take(Int()).ToArray();

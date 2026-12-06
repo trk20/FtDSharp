@@ -29,15 +29,17 @@ public readonly struct EntityHandle : IEquatable<EntityHandle>
 [StructLayout(LayoutKind.Sequential)]
 public readonly struct ConstructRecord
 {
-    public ConstructRecord(EntityHandle handle, Vector3 position, Vector3 velocity, Quaternion rotation)
+    public ConstructRecord(EntityHandle handle, EntityHandle force, Vector3 position, Vector3 velocity, Quaternion rotation)
     {
         Handle = handle;
+        Force = force;
         Position = position;
         Velocity = velocity;
         Rotation = rotation;
     }
 
     public EntityHandle Handle { get; }
+    public EntityHandle Force { get; }
     public Vector3 Position { get; }
     public Vector3 Velocity { get; }
     public Quaternion Rotation { get; }
@@ -57,4 +59,34 @@ public readonly struct BlockRecord
     public EntityHandle Handle { get; }
     public EntityHandle Construct { get; }
     public EntityKind Kind { get; }
+}
+
+/// <summary>
+/// Snapshot record for a force. 
+/// <see cref="Construct"/> is default while it is out of play.
+/// </summary>
+public readonly struct ForceRecord
+{
+    public ForceRecord(EntityHandle handle, EntityHandle construct, string name, Vector3 position)
+    {
+        Handle = handle;
+        Construct = construct;
+        Name = name;
+        Position = position;
+    }
+
+    public EntityHandle Handle { get; }
+    public EntityHandle Construct { get; }
+    public string Name { get; }
+    public Vector3 Position { get; }
+
+    internal void Write(ref MessageWriter writer)
+    {
+        writer.Handle(Handle);
+        writer.Handle(Construct);
+        writer.String(Name);
+        writer.Vector3(Position);
+    }
+
+    internal static ForceRecord Read(ref MessageReader reader) => new(reader.Handle(), reader.Handle(), reader.String(), reader.Vector3());
 }

@@ -12,13 +12,17 @@ internal abstract record MemberType
 
     public abstract string SdkType { get; }
 
-    public virtual string ToSdk(string protocol) => protocol;
+    /// <param name="block">Expression for the SDK block instance that holds this member.</param>
+    public virtual string ToSdk(string protocol, string block) => protocol;
 
     public virtual string ToProtocol(string sdk) => sdk;
 
     public virtual string FromGame(string game) => game;
 
     public virtual string ToGame(string protocol) => protocol;
+
+    /// <summary>Property of the game's <c>Var</c> that holds the value.</summary>
+    public virtual string VarProperty => "Us";
 }
 
 internal sealed record PrimitiveMemberType(string Keyword) : MemberType
@@ -41,7 +45,7 @@ internal sealed record ColorMemberType : MemberType
 {
     public override string ProtocolType => "System.Numerics.Vector4";
     public override string SdkType => "Color";
-    public override string ToSdk(string protocol) => $"Color.FromVector({protocol})";
+    public override string ToSdk(string protocol, string block) => $"Color.FromVector({protocol})";
     public override string ToProtocol(string sdk) => $"{sdk}.ToVector()";
     public override string FromGame(string game) => $"UnityValues.ToNumerics({game})";
     public override string ToGame(string protocol) => $"UnityValues.ToUnityColor({protocol})";
@@ -52,7 +56,7 @@ internal sealed record EnumMemberType(EnumType Enum) : MemberType
 {
     public override string ProtocolType => Enum.Underlying;
     public override string SdkType => Enum.Name;
-    public override string ToSdk(string protocol) => $"({Enum.Name}){protocol}";
+    public override string ToSdk(string protocol, string block) => $"({Enum.Name}){protocol}";
     public override string ToProtocol(string sdk) => $"({Enum.Underlying}){sdk}";
     public override string FromGame(string game) => $"({Enum.Underlying}){game}";
     public override string ToGame(string protocol) => $"({TypeNames.Global(Enum.Game)}){protocol}";
@@ -78,8 +82,24 @@ internal sealed record EnumLikeClassMemberType(EnumType Set) : MemberType
 {
     public override string ProtocolType => "int";
     public override string SdkType => Set.Name;
-    public override string ToSdk(string protocol) => $"({Set.Name}){protocol}";
+    public override string ToSdk(string protocol, string block) => $"({Set.Name}){protocol}";
     public override string ToProtocol(string sdk) => $"(int){sdk}";
     public override string FromGame(string game) => $"System.Array.IndexOf(GeneratedBlockAccess.{Set.Name}Values, {game})";
     public override string ToGame(string protocol) => $"GeneratedBlockAccess.{Set.Name}Values[{protocol}]";
+}
+
+/// <summary>
+/// Force id turned into the force's handle in the protocol, and a <c>Force</c> in scripts. 
+/// The game side goes through the <c>Var</c>'s <c>Force</c> which is null once the force is deleted, so a deleted force gets null.
+/// </summary>
+internal sealed record ForceReferenceMemberType : MemberType
+{
+    public override string ProtocolType => "EntityHandle";
+    public override string SdkType => "Force?";
+    public override string ToSdk(string protocol, string block) => $"{block}.GameState.ForceOrNull({protocol})";
+    public override string ToProtocol(string sdk) => $"{sdk}?.Handle ?? default";
+    public override string FromGame(string game) => $"ForceHandles.Of({game})";
+    // The game declares the setter's value non-nullable, but a null clears the reference.
+    public override string ToGame(string protocol) => $"ForceHandles.Resolve({protocol})!";
+    public override string VarProperty => "Force";
 }

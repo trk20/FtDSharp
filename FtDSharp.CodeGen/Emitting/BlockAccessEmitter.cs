@@ -37,18 +37,33 @@ internal static class BlockAccessEmitter
     {
         var game = TypeNames.Global(type.Game);
         w.Line($"table.Kind<{game}>(EntityKind.{Plain(type.Name)});");
-        foreach (var member in type.Members)
+        foreach (var member in type.Members.Where(m => !m.Path.IsPackagePrivate))
         {
-            var path = member.Path;
-            var access = "b."
-                + (path.Package is null ? "" : CSharpIdentifiers.Escape(path.Package.Name) + ".")
-                + CSharpIdentifiers.Escape(path.Member.Name)
-                + (path.ThroughVar ? ".Us" : "");
-            var read = $"({game} b) => {member.Value.FromGame(access)}";
-            w.Line(member.Settable
-                ? $"table.Member(Members.{member.Key}, {read}, (b, value) => {access} = {member.Value.ToGame("value")});"
-                : $"table.Member(Members.{member.Key}, {read});");
+            var package = member.Path.Package is null ? "" : CSharpIdentifiers.Escape(member.Path.Package.Name) + ".";
+            Member(w, game, member, $"b.{package}");
         }
+        // The game hides these packages, so their getters are built by name when the mod loads. 
+        // A getter that fails to build only leaves out the members behind it.
+        foreach (var byPackage in type.Members.Where(m => m.Path.IsPackagePrivate).GroupBy(m => m.Path.Package!))
+        {
+            var package = byPackage.Key;
+            var getter = $"get{package.Name}";
+            w.Block($"if (table.TryPrivateGetter<{TypeNames.Global(package.DeclaringType!)}, {TypeNames.Global(package.PropertyType)}>(\"{package.Name}\", out var {getter}))", () =>
+            {
+                foreach (var member in byPackage) Member(w, game, member, $"{getter}(b).");
+            });
+        }
+    }
+
+    /// <param name="owner">Expression for what holds the member, ending in a dot.</param>
+    private static void Member(CodeWriter w, string game, GameMember member, string owner)
+    {
+        var path = member.Path;
+        var access = owner + CSharpIdentifiers.Escape(path.Member.Name) + (path.ThroughVar ? "." + member.Value.VarProperty : "");
+        var read = $"({game} b) => {member.Value.FromGame(access)}";
+        w.Line(member.Settable
+            ? $"table.Member(Members.{member.Key}, {read}, (b, value) => {access} = {member.Value.ToGame("value")});"
+            : $"table.Member(Members.{member.Key}, {read});");
     }
 
     private static string Plain(string name) => name.TrimStart('@');

@@ -24,7 +24,7 @@ internal sealed record ScannedType(
 /// <summary>Property marked with <c>[Readable]</c>: runtime state, read-only.</summary>
 internal sealed record ScannedReadable(PropertyInfo Property, UiLabels UiLabels);
 
-internal sealed record ScannedPackage(PropertyInfo Property, bool IsPublic, ImmutableArray<ScannedVar> Vars);
+internal sealed record ScannedPackage(PropertyInfo Property, ImmutableArray<ScannedVar> Vars);
 
 /// <summary>
 /// Variable in a settings package. <see cref="ValueType"/> is the <c>Us</c> type of a <c>Var</c>, or uses the property's

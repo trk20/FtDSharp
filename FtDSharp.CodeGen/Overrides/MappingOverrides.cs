@@ -38,7 +38,7 @@ internal sealed class MappingOverrides
         return this;
     }
 
-    /// <summary>Applies to every package property of exactly this package type, on any block.</summary>
+    /// <summary>Applies to every package property of exactly this package type, on any block type.</summary>
     public MappingOverrides PackageType<T>(Action<PackageTypeOverride> configure, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0)
         where T : DataPackage
     {
@@ -190,8 +190,8 @@ internal sealed class PackageOverride(SourceLocation source)
     }
 
     /// <summary>
-    /// Gives derived types their own copy of the package, for a base whose package means something different on each
-    /// block. Overrides on the derived types name and place their copy.
+    /// Gives derived types their own copy of the package, for a base whose package means something different on each block type. 
+    /// Overrides on the derived types name and place their copy.
     /// </summary>
     public PackageOverride PushDown(PushDownTo to = PushDownTo.Nearest)
     {
@@ -248,7 +248,7 @@ internal sealed class PackageOverride(SourceLocation source)
 
 /// <summary>
 /// Rule for every package property of one package type. Names come from an alias derived from the package property,
-/// with a null alias meaning the block's own override has to name the package.
+/// with a null alias meaning the block type's own override has to name the package.
 /// </summary>
 internal sealed class PackageTypeOverride(Type packageType, SourceLocation source)
 {
@@ -289,7 +289,7 @@ internal sealed class MemberOverride(SourceLocation source)
     public bool IsSkipped { get; private set; }
     public bool IsHandWritten { get; private set; }
 
-    /// <summary>Constant <c>bool</c> properties of the block that must all be true for the block to have the member.</summary>
+    /// <summary>Constant <c>bool</c> properties of the block type that must all be true for the type to have the member.</summary>
     public ImmutableArray<string> OnlyWhereFlags { get; private set; } = [];
 
     /// <summary>Nested class the member gets moved into.</summary>
@@ -303,9 +303,19 @@ internal sealed class MemberOverride(SourceLocation source)
 
     public Func<string, string>? LiftedSummary { get; private set; }
 
+    /// <summary>Summary that replaces the one from the game's label.</summary>
+    public string? ReplacedSummary { get; private set; }
+
     public MemberOverride Rename(string name)
     {
         Name = name;
+        return this;
+    }
+
+    /// <summary>Replace the summary from the game's label for labels that don't fit a member.</summary>
+    public MemberOverride Summary(string summary)
+    {
+        ReplacedSummary = summary;
         return this;
     }
 
@@ -322,7 +332,7 @@ internal sealed class MemberOverride(SourceLocation source)
         return this;
     }
 
-    /// <summary>Keep the member only on blocks whose constant <paramref name="flags"/> properties are all true.</summary>
+    /// <summary>Keep the member only on block types whose constant <paramref name="flags"/> properties are all true.</summary>
     public MemberOverride OnlyWhere(params string[] flags)
     {
         OnlyWhereFlags = [.. flags];

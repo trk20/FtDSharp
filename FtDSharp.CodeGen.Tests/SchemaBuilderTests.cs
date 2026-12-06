@@ -25,14 +25,14 @@ public class SchemaBuilderTests
         report.Errors.ShouldBeEmpty();
         var weapon = Type(schema, nameof(FakeWeapon));
         weapon.IsAbstract.ShouldBeTrue();
-        RootNames(weapon).ShouldBe(["Charge", "Strength", "Mode"], ignoreOrder: true);
+        RootNames(weapon).ShouldBe(["Charge", "Strength", "Mode", "Target"], ignoreOrder: true);
         Type(schema, nameof(FakeCannon)).BaseName.ShouldBe(nameof(FakeWeapon));
         Type(schema, nameof(FakeCannon)).Members.ShouldBeEmpty();
         await Task.CompletedTask;
     }
 
     [Test]
-    public async Task A_concrete_block_with_nothing_of_its_own_under_Block_appears_as_Block()
+    public async Task A_concrete_block_type_with_nothing_of_its_own_under_Block_appears_as_Block()
     {
         var (schema, _) = Build(new MappingOverrides(), typeof(FakeArmour), typeof(FakeCannon));
 
@@ -42,7 +42,7 @@ public class SchemaBuilderTests
     }
 
     [Test]
-    public async Task A_package_type_that_repeats_on_a_block_needs_an_override()
+    public async Task A_package_type_that_repeats_on_a_block_type_needs_an_override()
     {
         var (_, report) = Build(new MappingOverrides(), typeof(FakeSpeaker));
 
@@ -146,12 +146,11 @@ public class SchemaBuilderTests
     }
 
     [Test]
-    public async Task Enums_are_mirrored_without_the_game_prefix_and_references_are_left_out_with_a_reason()
+    public async Task Enums_are_mirrored_without_the_game_prefix()
     {
-        var (schema, report) = Build(new MappingOverrides(), typeof(FakeCannon));
+        var (schema, _) = Build(new MappingOverrides(), typeof(FakeCannon));
 
         schema.Enums.ShouldHaveSingleItem().Name.ShouldBe("FakeMode");
-        report.OmittedMembers.ShouldContain(d => d.Member == "Settings.Target" && d.Reason.Contains("force"));
         await Task.CompletedTask;
     }
 
@@ -181,7 +180,7 @@ public class SchemaBuilderTests
     }
 
     [Test]
-    public async Task A_pushed_down_package_is_named_by_each_block_and_unnamed_is_an_error()
+    public async Task A_pushed_down_package_is_named_by_each_block_type_and_unnamed_is_an_error()
     {
         MappingOverrides MappingOverrides(bool nameFoil) => new MappingOverrides()
             .PackageType<ResponderData>(p => p
@@ -209,7 +208,7 @@ public class SchemaBuilderTests
     }
 
     [Test]
-    public async Task A_member_pushed_to_concrete_blocks_stays_only_where_the_game_flag_is_true()
+    public async Task A_member_pushed_to_concrete_block_types_stays_only_where_the_game_flag_is_true()
     {
         var overrides = new MappingOverrides().Type<FakeEngine>(t => t.Package(nameof(FakeEngine.Effects), p => p
             .PushDown(PushDownTo.Concrete)
@@ -224,7 +223,7 @@ public class SchemaBuilderTests
     }
 
     [Test]
-    public async Task A_merged_block_appears_as_its_base_which_its_items_describe()
+    public async Task A_merged_block_type_appears_as_its_base_which_its_items_describe()
     {
         var overrides = new MappingOverrides().Type<FakePlacedController>(t => t.Merge());
         var scanned = GameScanner.Scan([typeof(FakePlacedController)], [Item(nameof(FakePlacedController), "Controller", "Directs fire.")]);
@@ -239,7 +238,7 @@ public class SchemaBuilderTests
     }
 
     [Test]
-    public async Task A_block_the_build_menu_reaches_through_a_link_is_placeable_and_takes_the_menu_name()
+    public async Task A_block_type_the_build_menu_reaches_through_a_link_is_placeable_and_takes_the_menu_name()
     {
         ScannedItem[] items =
         [
@@ -279,7 +278,7 @@ public class SchemaBuilderTests
         schema.Types.Select(t => t.Name).ShouldNotContain(nameof(FakeTurretBase));
         var turret = Type(schema, nameof(FakeTurretBlock));
         turret.BaseName.ShouldBe("Block");
-        RootNames(turret).ShouldBe(["Strength", "Mode"], ignoreOrder: true);
+        RootNames(turret).ShouldBe(["Strength", "Mode", "Target"], ignoreOrder: true);
         await Task.CompletedTask;
     }
 }

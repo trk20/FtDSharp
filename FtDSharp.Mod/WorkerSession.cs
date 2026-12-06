@@ -51,7 +51,7 @@ internal sealed class WorkerSession(HostLink link, BlockAccessRegistry registry,
             MainConstruct construct = constructs[i];
             EntityHandle handle = ConstructHandles.Handle(construct);
             UnityEngine.Transform transform = construct.myTransform;
-            records[i] = new ConstructRecord(handle, UnityValues.ToNumerics(transform.position), UnityValues.ToNumerics(VelocityOf(construct)), UnityValues.ToNumerics(transform.rotation));
+            records[i] = new ConstructRecord(handle, ForceHandles.Of(construct.GetForceID()), UnityValues.ToNumerics(transform.position), UnityValues.ToNumerics(VelocityOf(construct)), UnityValues.ToNumerics(transform.rotation));
             inPlay.Add(construct);
             if (construct.MainModuleDictionary.Get<ConstructScriptsModule>() is not { } module) continue;
             _modulesInLastSnapshot[handle] = module;
@@ -59,9 +59,23 @@ internal sealed class WorkerSession(HostLink link, BlockAccessRegistry registry,
         }
         blocks.KeepOnly(inPlay);
         var time = new TickTime(++_tick, gameTime, _clock.TakeDeltaTime(), realTime);
-        link.Publish(new GameSnapshot(time, records, blockRecords.ToArray(), BuildColumns(columns), _requests.ToArray()));
+        link.Publish(new GameSnapshot(time, records, ForceRecords(), [.. blockRecords], BuildColumns(columns), [.. _requests]));
         _requests.Clear();
         _awaitingReply = true;
+    }
+
+    private static ForceRecord[] ForceRecords()
+    {
+        var records = new List<ForceRecord>();
+        foreach (Force force in ForceManager.Instance.forces)
+        {
+            if (force.Deleted) continue;
+            MainConstruct? construct = force.IsInPlay ? force.C : null;
+            records.Add(construct is null
+                ? new ForceRecord(ForceHandles.Of(force), default, force.Name, UnityValues.ToNumerics(force.GetGamePositionOfForce()))
+                : new ForceRecord(ForceHandles.Of(force), ConstructHandles.Handle(construct), force.Name, UnityValues.ToNumerics(construct.myTransform.position)));
+        }
+        return [.. records];
     }
 
     /// <summary>Adds the construct's living blocks of the kinds it reads and their values of the members it reads.</summary>

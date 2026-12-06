@@ -3,14 +3,19 @@ using FtDSharp.Protocol;
 namespace FtDSharp.Hosting;
 
 /// <summary>
-/// Worker's copy of game state: latest snapshot in, commands and writes out. Constructs and blocks missing from a snapshot
-/// keep their last values, so anything with a handle to them reads frozen values instead of throwing a NRE.
+/// Worker's copy of game state: latest snapshot in, commands and writes out. 
+/// Constructs, forces and blocks missing from a snapshot keep their last values, 
+/// so anything with a handle to them reads frozen values instead of throwing a NRE.
 /// </summary>
 internal sealed class WorkerGameState
 {
     private readonly Dictionary<EntityHandle, ConstructRecord> _constructs = [];
     private readonly HashSet<EntityHandle> _alive = [];
     private readonly Dictionary<EntityHandle, FtDSharp.Construct> _constructObjects = [];
+
+    private readonly Dictionary<EntityHandle, ForceRecord> _forces = [];
+    private readonly HashSet<EntityHandle> _livingForces = [];
+    private readonly Dictionary<EntityHandle, FtDSharp.Force> _forceObjects = [];
 
     private readonly Dictionary<EntityHandle, Block> _blocks = [];
     private readonly Dictionary<EntityHandle, List<Block>> _livingBlocksByConstruct = [];
@@ -28,6 +33,13 @@ internal sealed class WorkerGameState
         {
             _constructs[record.Handle] = record;
             _alive.Add(record.Handle);
+        }
+
+        _livingForces.Clear();
+        foreach (var record in snapshot.Forces)
+        {
+            _forces[record.Handle] = record;
+            _livingForces.Add(record.Handle);
         }
 
         _livingBlocks.Clear();
@@ -57,6 +69,29 @@ internal sealed class WorkerGameState
         if (!_constructObjects.TryGetValue(handle, out var construct))
             _constructObjects[handle] = construct = new FtDSharp.Construct(this, handle);
         return construct;
+    }
+
+    internal bool IsForceAlive(EntityHandle force) => _livingForces.Contains(force);
+
+    /// <summary>Last record of the force, or an empty one for a force that no snapshot has listed.</summary>
+    internal ForceRecord Force(EntityHandle handle) =>
+        _forces.TryGetValue(handle, out var record) ? record : new ForceRecord(handle, default, "", default);
+
+    internal FtDSharp.Force ForceFor(EntityHandle handle)
+    {
+        if (!_forceObjects.TryGetValue(handle, out var force)) _forceObjects[handle] = force = new FtDSharp.Force(this, handle);
+        return force;
+    }
+
+    /// <summary>Force that a reference holds, or null for the default handle, which refers to no force.</summary>
+    internal FtDSharp.Force? ForceOrNull(EntityHandle handle) => handle == default ? null : ForceFor(handle);
+
+    /// <summary>Construct of a living force while it is in play. A deleted force has none.</summary>
+    internal FtDSharp.Construct? ConstructOf(EntityHandle force)
+    {
+        if (!IsForceAlive(force)) return null;
+        var construct = Force(force).Construct;
+        return _constructs.ContainsKey(construct) ? ConstructFor(construct) : null;
     }
 
     internal bool IsBlockAlive(EntityHandle block) => _livingBlocks.Contains(block);

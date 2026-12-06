@@ -43,7 +43,6 @@ internal sealed class MemberTypeMapper(IReadOnlyList<EnumOverride> enumOverrides
     /// <summary><c>Var</c> types whose integer or counter means something that a plain number would hide.</summary>
     private static readonly Dictionary<Type, string> Unmappable = new()
     {
-        [typeof(VarForceId)] = "refers to a force by id; references are not generated yet",
         [typeof(VarId)] = "refers to an entity by id; references are not generated yet",
     };
 
@@ -62,6 +61,7 @@ internal sealed class MemberTypeMapper(IReadOnlyList<EnumOverride> enumOverrides
     public MemberTypeResult Map(Type value, Type declared)
     {
         if (Unmappable.TryGetValue(declared, out var reason)) return new UnsupportedMemberType(reason);
+        if (declared == typeof(VarForceId)) return new SupportedMemberType(new ForceReferenceMemberType());
         if (declared == typeof(VarEventTrigger)) return new SupportedMemberType(new TriggerMemberType());
         if (Primitives.TryGetValue(value, out var keyword)) return new SupportedMemberType(new PrimitiveMemberType(keyword));
         if (value == typeof(string)) return new SupportedMemberType(new TextMemberType());

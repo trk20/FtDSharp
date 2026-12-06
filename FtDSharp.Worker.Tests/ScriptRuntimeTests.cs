@@ -10,10 +10,10 @@ public class ScriptRuntimeTests
 {
     private static readonly ScriptCompiler Compiler = SdkToolchain.CreateCompiler();
     private static readonly EntityHandle ConstructHandle = new(1, 0);
-    private static readonly ConstructRecord Ship = new(ConstructHandle, Vector3.Zero, Vector3.Zero, Quaternion.Identity);
+    private static readonly ConstructRecord Ship = new(ConstructHandle, default, Vector3.Zero, Vector3.Zero, Quaternion.Identity);
 
     private static GameSnapshot At(long tick, params Request[] requests) =>
-        new(new TickTime(tick, tick * ScriptClock.Interval, ScriptClock.Interval, tick * ScriptClock.Interval), [Ship], [], [], requests);
+        new(new TickTime(tick, tick * ScriptClock.Interval, ScriptClock.Interval, tick * ScriptClock.Interval), [Ship], [], [], [], requests);
 
     private static string[] Logs(Reply reply) => [.. reply.Events.OfType<LogEvent>().Select(e => e.Text)];
 

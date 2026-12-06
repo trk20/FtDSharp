@@ -3,7 +3,7 @@ using System.ComponentModel;
 namespace FtDSharp;
 
 /// <summary>
-/// TThe kind of block that an SDK block class stands for. 
+/// The kind of block that an SDK block class stands for. 
 /// The worker's compiler reads it to decide which blocks snapshot list. 
 /// Applied by generated code, not intended for scripts. 
 /// The kind is an <c>EntityKind</c> as its underlying value because scripts don't reference the protocol assembly. 

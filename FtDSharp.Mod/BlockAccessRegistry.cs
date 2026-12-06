@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using FtDSharp.Protocol;
 
 namespace FtDSharp.Mod;
@@ -10,19 +11,43 @@ namespace FtDSharp.Mod;
 /// </summary>
 internal sealed class BlockAccessRegistry
 {
-    private readonly Dictionary<Type, EntityKind> _kinds = new();
-    private readonly Dictionary<Type, EntityKind> _kindsOfBlockTypes = new();
-    private readonly Dictionary<ushort, MemberAccess> _members = new();
+    private readonly Dictionary<Type, EntityKind> _kinds = [];
+    private readonly Dictionary<Type, EntityKind> _kindsOfBlockTypes = [];
+    private readonly Dictionary<ushort, MemberAccess> _members = [];
+    private readonly List<string> _privateGetterFailures = [];
 
     public int KindCount => _kinds.Count;
 
     public int MemberCount => _members.Count;
+
+    /// <summary>Private properties whose getters could not be built, each with the reason.</summary>
+    public IReadOnlyList<string> PrivateGetterFailures => _privateGetterFailures;
 
     public void Kind<TBlock>(EntityKind kind) where TBlock : Block => _kinds.Add(typeof(TBlock), kind);
 
     public void Member<TBlock, T>(MemberKey<T> key, Func<TBlock, T> read, Action<TBlock, T>? write = null)
         where TBlock : Block =>
         _members.Add(key.Id, new MemberAccess<TBlock, T>(key, read, write));
+
+    /// <summary>
+    /// Builds a getter for a property that the game doesn't make public. 
+    /// A game update could rename or remove it so a failure gets recorded in <see cref="PrivateGetterFailures"/> and the members behind it are left out.
+    /// </summary>
+    public bool TryPrivateGetter<TOwner, TValue>(string property, out Func<TOwner, TValue> getter)
+    {
+        const BindingFlags Instance = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+        MethodInfo? method = typeof(TOwner).GetProperty(property, Instance)?.GetGetMethod(nonPublic: true);
+        if (method is null || method.ReturnType != typeof(TValue))
+        {
+            _privateGetterFailures.Add(method is null
+                ? $"{typeof(TOwner).Name}.{property}: no such property with a getter"
+                : $"{typeof(TOwner).Name}.{property}: returns {method.ReturnType.Name}, not {typeof(TValue).Name}");
+            getter = null!;
+            return false;
+        }
+        getter = (Func<TOwner, TValue>)Delegate.CreateDelegate(typeof(Func<TOwner, TValue>), method);
+        return true;
+    }
 
     /// <summary>Kind of the nearest registered type of the block, or <see cref="EntityKind.Block"/>.</summary>
     public EntityKind KindOf(Block block)

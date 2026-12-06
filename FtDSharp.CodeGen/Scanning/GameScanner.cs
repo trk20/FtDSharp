@@ -16,7 +16,7 @@ internal static class GameScanner
     public static ScannedGame Scan(IEnumerable<Type> types, IEnumerable<ScannedItem> items)
     {
         var scanned = types
-            .Where(IsPublicConcreteBlock)
+            .Where(IsPublicConcreteBlockType)
             .SelectMany(Ancestry)
             .Distinct()
             .OrderBy(t => t.FullName, StringComparer.Ordinal)
@@ -24,7 +24,7 @@ internal static class GameScanner
         return new ScannedGame([.. scanned], [.. items]);
     }
 
-    private static bool IsPublicConcreteBlock(Type type) =>
+    private static bool IsPublicConcreteBlockType(Type type) =>
         type.IsClass && !type.IsAbstract && (type.IsPublic || type.IsNestedPublic) && typeof(Block).IsAssignableFrom(type);
 
     private static IEnumerable<Type> Ancestry(Type type)
@@ -45,7 +45,7 @@ internal static class GameScanner
             .Select(p => new ScannedReadable(p, LabelsOf(p.GetCustomAttribute<ReadableAttribute>(inherit: false)!)));
         var packages = properties
             .Where(p => typeof(DataPackage).IsAssignableFrom(p.PropertyType) && !OverridesWithSameType(p))
-            .Select(p => new ScannedPackage(p, p.GetMethod is { IsPublic: true }, VarsOf(p.PropertyType)));
+            .Select(p => new ScannedPackage(p, VarsOf(p.PropertyType)));
         var unmarked = properties
             .Where(p => p.GetMethod is { IsPublic: true } && p.GetIndexParameters().Length == 0)
             .Where(p => p.GetCustomAttribute<ReadableAttribute>() is null && !typeof(DataPackage).IsAssignableFrom(p.PropertyType))

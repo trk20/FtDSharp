@@ -188,7 +188,7 @@ internal sealed class SchemaBuildState(ScannedGame scanned, MappingOverrides ove
         var needed = scanned.Types.Select(t => t.Type).Where(t => !t.IsAbstract && placed.Contains(t.Name)).SelectMany(Ancestors).ToHashSet();
         needed.Add(typeof(Block));
         var unplaced = scanned.Types.Select(t => t.Type).Where(t => !t.IsAbstract && !needed.Contains(t)).Select(t => t.Name).Order(StringComparer.Ordinal).ToList();
-        _notes.Add($"{unplaced.Count} block types no build-menu item places are left out: {string.Join(", ", unplaced)}.");
+        _notes.Add($"{unplaced.Count} block types that no build-menu item places are left out: {string.Join(", ", unplaced)}.");
 
         var planned = new Dictionary<Type, PendingSdkType>();
         var asBlock = new List<string>();
@@ -359,7 +359,7 @@ internal sealed class SchemaBuildState(ScannedGame scanned, MappingOverrides ove
         var ownOverrides = _typeOverrides.GetValueOrDefault(type.Game);
         // Two packages of the same type only collide when more than one of them would be flattened.
         var repeated = type.Sources.SelectMany(s => s.Packages)
-            .Where(p => p.IsPublic && PlacementOf(ownOverrides, p) is FlattenPlacement)
+            .Where(p => PlacementOf(ownOverrides, p) is FlattenPlacement)
             .GroupBy(p => p.Property.PropertyType)
             .Where(g => g.Count() > 1)
             .ToDictionary(g => g.Key, g => string.Join(", ", g.Select(p => p.Property.Name)));
@@ -387,14 +387,14 @@ internal sealed class SchemaBuildState(ScannedGame scanned, MappingOverrides ove
         if (Excluded(type, property.Name, memberOverride)) return;
         if (!TryMap(type, property.Name, property.PropertyType, property.PropertyType, out var value)) return;
         var name = CSharpIdentifiers.Escape(memberOverride?.Name ?? WithoutReaderSuffix(property.Name));
-        NoteIfUndocumented(type, name, readable.UiLabels);
+        if (memberOverride?.ReplacedSummary is null) NoteIfUndocumented(type, name, readable.UiLabels);
         var member = new GameMember(
             $"{TypeNames.Simple(type.Game)}_{property.Name}",
             type.Name,
             value,
             new GamePath(type.Game, null, property, ThroughVar: false),
             Settable: false,
-            DocComments.ForMember(readable.UiLabels, null, name));
+            memberOverride?.ReplacedSummary is { } replaced ? new DocComment(replaced) : DocComments.ForMember(readable.UiLabels, null, name));
         layout.AddProperty([], name, member, $"readable {property.Name}");
     }
 
@@ -445,10 +445,9 @@ internal sealed class SchemaBuildState(ScannedGame scanned, MappingOverrides ove
         var placement = PlacementOf(owner, package);
         if (rule is not null && packageOverride?.Placement is null) _used.Add(rule);
 
-        if (placement is SkipPlacement || !package.IsPublic || (placement is FlattenPlacement && repeated.ContainsKey(property.PropertyType)))
+        if (placement is SkipPlacement || (placement is FlattenPlacement && repeated.ContainsKey(property.PropertyType)))
         {
             if (placement is SkipPlacement) foreach (var v in package.Vars) OmittedMember(type, $"{property.Name}.{v.Property.Name}", "package skipped");
-            else if (!package.IsPublic) foreach (var v in package.Vars) OmittedMember(type, $"{property.Name}.{v.Property.Name}", "private package; reached through accessors in a later slice");
             MarkVarOverrides(packageOverride, declaring, rule, package);
             return;
         }
@@ -478,10 +477,11 @@ internal sealed class SchemaBuildState(ScannedGame scanned, MappingOverrides ove
             }
             var name = CSharpIdentifiers.Escape(varOverride?.Name ?? v.Property.Name);
             var lifted = varOverride?.LiftedName is { } lift ? CSharpIdentifiers.Escape(lift(alias)) : null;
-            NoteIfUndocumented(type, lifted ?? name, v.UiLabels);
+            if (varOverride?.ReplacedSummary is null) NoteIfUndocumented(type, lifted ?? name, v.UiLabels);
             var doc = DocComments.ForMember(v.UiLabels, v.Range, lifted ?? name);
             if (lifted is not null && (packageOverride?.LiftedSummary ?? varOverride?.LiftedSummary?.Invoke(alias)) is { } liftedSummary)
                 doc = doc with { Summary = liftedSummary };
+            if (varOverride?.ReplacedSummary is { } replaced) doc = doc with { Summary = replaced };
             var member = new GameMember(
                 $"{TypeNames.Simple(type.Game)}_{property.Name}_{v.Property.Name}",
                 type.Name,
@@ -544,7 +544,7 @@ internal sealed class SchemaBuildState(ScannedGame scanned, MappingOverrides ove
     }
 
     /// <summary>
-    /// Whether the block supports the member, according to the game flag that the member's override names.
+    /// Whether the block type supports the member, according to the game flag that the member's override names.
     /// </summary>
     private bool Supported(PendingSdkType type, string member, MemberOverride? memberOverride)
     {
@@ -556,7 +556,7 @@ internal sealed class SchemaBuildState(ScannedGame scanned, MappingOverrides ove
                     _errors.Add(new GenerationError($"{type.Game.Name} has no constant {flag} property to decide {member} by.", memberOverride!.SourceLocation));
                     return false;
                 case false:
-                    OmittedMember(type, member, $"{flag} is false on this block");
+                    OmittedMember(type, member, $"{flag} is false on this block type");
                     return false;
             }
         }
@@ -701,7 +701,7 @@ internal sealed class SchemaBuildState(ScannedGame scanned, MappingOverrides ove
         }
         foreach (var rule in overrides.PackageRules)
         {
-            if (!_used.Contains(rule)) _errors.Add(new GenerationError($"No block has a {rule.PackageType.Name} package for the rule to place.", rule.SourceLocation));
+            if (!_used.Contains(rule)) _errors.Add(new GenerationError($"No block type has a {rule.PackageType.Name} package for the rule to place.", rule.SourceLocation));
             foreach (var (varName, v) in rule.Vars)
                 if (!_used.Contains(v)) _errors.Add(new GenerationError($"{rule.PackageType.Name} has no variable {varName}.", v.SourceLocation));
         }

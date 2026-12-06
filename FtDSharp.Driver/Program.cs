@@ -52,7 +52,7 @@ while (true)
     tick++;
     var position = new Vector3(tick, 0, 0);
     var time = new TickTime(tick, tick * ScriptClock.Interval, ScriptClock.Interval, clock.Elapsed.TotalSeconds);
-    link.Publish(new GameSnapshot(time, [new ConstructRecord(construct, position, new Vector3(40, 0, 0), Quaternion.Identity)], [], [], [.. pending]));
+    link.Publish(new GameSnapshot(time, [new ConstructRecord(construct, default, position, new Vector3(40, 0, 0), Quaternion.Identity)], [], [], [], [.. pending]));
     pending.Clear();
     if (!link.WaitForReply(TimeSpan.FromSeconds(1)))
     {

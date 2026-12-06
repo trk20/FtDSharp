@@ -27,6 +27,7 @@ if (report.HasErrors) return 1;
 
 if (target == "report")
 {
+    Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(output))!);
     File.WriteAllText(output, ReportWriter.Write(schema, report));
     return 0;
 }

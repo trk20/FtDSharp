@@ -24,7 +24,7 @@ internal static class FtdMappingOverrides
 {
     public static MappingOverrides Build() => Summaries(Responders(Layout(Actions(Skips(MemberRenames(TypeRenames(new MappingOverrides())))))));
 
-    /// <summary>Block names overridden to be more recognizable, derived from actual item names, and without internal/unneeded prefixes and suffixes.</summary>
+    /// <summary>Block type names overridden to be more recognizable, derived from actual item names, and without internal/unneeded prefixes and suffixes.</summary>
     private static MappingOverrides TypeRenames(MappingOverrides c) => c
         // AI components and weapon controllers
         .Type<AIMainframe>(t => t.Rename("Mainframe"))
@@ -149,7 +149,12 @@ internal static class FtdMappingOverrides
         .Type<ShieldProjector>(t => t
             .Package(nameof(ShieldProjector.ShieldData), p => p.Var(nameof(ShieldData.ExcessDrive), m => m.Rename("Strength"))))
         .Type<TractorBeam>(t => t
-            .Package(nameof(TractorBeam.Data), p => p.Var(nameof(TractorBeamData.Mode), m => m.Rename("On"))))
+            .Package(nameof(TractorBeam.Data), p => p
+                .Var(nameof(TractorBeamData.Mode), m => m.Rename("Enabled"))
+                .Var(nameof(TractorBeamData.Target), m => m.Summary("Force that the beam targets, or null for none."))))
+        .Type<SubvehicleSpawner>(t => t
+            .Package(nameof(SubvehicleSpawner.Positioning), p => p
+                .Var(nameof(DronePositioning.ForceId), m => m.Rename("Drone").Summary("Drone latched to the spawner, or null for none."))))
         .Type<EngineModelBlock>(t => t
             // A fuel engine both makes power and draws it; the two priorities are different settings.
             .Package(nameof(EngineModelBlock.PriorityData), p => p.Var(nameof(PowerCreatorData.Priority), m => m.Rename("PowerPriority")))
@@ -199,9 +204,11 @@ internal static class FtdMappingOverrides
                 .Var(nameof(CramData.ClusterShape), m => m.IntoNestedClass("Cluster", "Shape"))
                 .Var(nameof(CramData.ClusterSpeedVariation), m => m.IntoNestedClass("Cluster", "SpeedVariation"))
                 .Var(nameof(CramData.ClusterWidth), m => m.IntoNestedClass("Cluster", "Width"))
+                .Var(nameof(CramData.Shotgun), m => m.IntoNestedClass("Shotgun", "Enabled"))
                 .Var(nameof(CramData.ShotgunHorizontalSpread), m => m.IntoNestedClass("Shotgun", "HorizontalSpread"))
                 .Var(nameof(CramData.ShotgunProjectiles), m => m.IntoNestedClass("Shotgun", "Projectiles"))
                 .Var(nameof(CramData.ShotgunShape), m => m.IntoNestedClass("Shotgun", "Shape"))
+                .Var(nameof(CramData.ShotgunSpeedVariation), m => m.IntoNestedClass("Shotgun", "SpeedVariation"))
                 .Var(nameof(CramData.ShotgunVerticalSpread), m => m.IntoNestedClass("Shotgun", "VerticalSpread"))))
         .Type<AdvCannonLaserTargeter>(t => t.Readable(nameof(AdvCannonLaserTargeter.LaserTFuseTime), m => m.Rename("FuseTime")))
         // Current values that need to be differentiated from the controlling property (ActualAzimuth beside Azimuth).
@@ -228,6 +235,12 @@ internal static class FtdMappingOverrides
         // Source of the intake's assigned shell: 0 -> this construct's ammo controller, 1 -> the main construct's, above 1 -> saved shell design.
         // After generating references is implemented this will become a typed assigned shell.
         .Type<AdvCannonAmmoIntake>(t => t.Package(nameof(AdvCannonAmmoIntake.Info), p => p.Var(nameof(ConnectionInfo.ConnectionLevel), m => m.Skip())))
+        // The game sets ShotgunBarrelSeen once, to switch on the shotgun of a design that had a shotgun barrel. A shell
+        // decorator is a block by id; it becomes a reference to the block once block references exist.
+        .Type<CannonFiringPiece>(t => t.Package(nameof(CannonFiringPiece.CramData), p => p
+            .Var(nameof(CramData.ShotgunBarrelSeen), m => m.Skip())
+            .Var(nameof(CramData.ShellDecoratorId), m => m.Skip())))
+        .Type<AdvCannonFiringPiece>(t => t.Package(nameof(AdvCannonFiringPiece.Data), p => p.Var(nameof(AdvCannonData.ShellDecoratorId), m => m.Skip())))
         // The game names this readable "obsolete" without marking it [Obsolete].
         .Type<ConstructableWeapon>(t => t.Readable("obsolete", m => m.Skip()))
         // Duplicate properties (SDK already has something to get the value from).
@@ -255,7 +268,8 @@ internal static class FtdMappingOverrides
         .Type<SmokeDispenser>(t => t.Package(nameof(SmokeDispenser.Data), p => p
             .Var(nameof(SmokeDispenserData.DeployNow), m => m.AsAction("Deploy", "Deploys smoke now."))))
         .Type<BrilliantSkies.Blocks.BlueprintSpawner.Spawner>(t => t.Package("Data", p => p
-            .Var(nameof(BrilliantSkies.Blocks.BlueprintSpawner.SpawnerData.SpawnTrigger), m => m.AsAction("Spawn", "Spawns the default vehicle."))))
+            .Var(nameof(BrilliantSkies.Blocks.BlueprintSpawner.SpawnerData.SpawnTrigger), m => m.AsAction("Spawn", "Spawns the default vehicle."))
+            .Var(nameof(BrilliantSkies.Blocks.BlueprintSpawner.SpawnerData.HeldForce), m => m.Summary("Vehicle that the spawner last spawned, or null for none."))))
         .Type<ControlBlock>(t => t.Package("Data", p => p
             .Var("TriggerATestNow", m => m.AsAction("Test", "Activates the block now, as its test button does."))));
 
@@ -338,7 +352,7 @@ internal static class FtdMappingOverrides
         .PackageType<GaitFollower>(p => p
             .Alias(property => Strip(property, "Gait"))
             .SharedClass("GaitAxis", name => ["Gait", name]))
-        // One responder governs something different on each of these blocks, so each names its own.
+        // One responder controls something different on each of these block types, so each names its own.
         .Type<BlockWithControlAndGovernedVariable>(t => t.Package(nameof(BlockWithControlAndGovernedVariable.Responder), p => p.PushDown()))
         .Type<AirRudder>(t => t.Package("Responder", p => p.Named("Deflection", "Rudder setting, from -1 (turn left) to 1 (turn right).")))
         .Type<AirElevator>(t => t.Package("Responder", p => p.Named("Deflection", "Elevator setting, from -1 (down force) to 1 (up force).")))
@@ -355,6 +369,7 @@ internal static class FtdMappingOverrides
         .Type<TelescopicPiston>(t => t.Package("Responder", p => p.Named("Extension", "Extension, in metres.")))
         .Type<SteamCrankMotor>(t => t.Package("Responder", p => p.Named("RotationRequest", "Rotation requested of the drills on the block's crank, from -1 to 1.")))
         .Type<SteamCrankTransmission>(t => t.Package("Responder", p => p.Named("RotationRequest", "Rotation requested of the drills on the block's crank, from -1 to 1.")))
+        .Type<DecorationPivot>(t => t.Package("Responder", p => p.Named("RestingInput", "Input when nothing else is driving it, from -1 to 1. At 1 the decorations move and turn as far as the pivot's settings say, and at -1 the other way.")))
         // A warp is an action, not a value to hold: a hand-written method replaces the setting.
         .Type<WarpDriveController>(t => t.Package("Responder", p => p
             .Named("Warp")
@@ -366,7 +381,7 @@ internal static class FtdMappingOverrides
     /// <summary>
     /// Name for what a responder controls: <c>TiltControl</c> -> <c>Tilt</c>, <c>ResponderYaw</c> -> <c>Yaw</c>. 
     /// A propulsion module controls the resting drive.<br/>
-    /// <c>Responder</c>s by themselves don't have a name, so the block has to name it.
+    /// <c>Responder</c>s by themselves don't have a name, so the block type's override has to name it.
     /// </summary>
     private static string? ResponderName(string property) => property switch
     {
@@ -393,7 +408,7 @@ internal static class FtdMappingOverrides
         .Summary("GaitAxis", "How one axis follows a walking gait.")
         .Summary("SteamStorage", "Steam on one side of a piston.")
         .Summary("Cluster", "How a cluster shell spreads its bomblets.")
-        .Summary("Shotgun", "How a shotgun shell spreads its projectiles.")
+        .Summary("Shotgun", "Whether the cannon fires each shell as a spread of smaller projectiles, and how they spread.")
         .Summary("TargetRules", "Rules that a CIWS controller uses to rate incoming munitions.")
         .Summary("VideoScreenChannel", "One channel of a video screen.")
         .Summary("Gauge", "One gauge of a display.")

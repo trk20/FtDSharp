@@ -35,8 +35,12 @@ internal sealed record SdkBlockClass(
 /// </summary>
 internal sealed record GameMember(string Key, string Owner, MemberType Value, GamePath Path, bool Settable, DocComment Doc);
 
-/// <summary>Route from a block to a value: an optional package property, then the member.</summary>
-internal sealed record GamePath(Type Block, PropertyInfo? Package, PropertyInfo Member, bool ThroughVar);
+/// <summary>Route from a block type to a value: an optional package property, then the member.</summary>
+internal sealed record GamePath(Type BlockType, PropertyInfo? Package, PropertyInfo Member, bool ThroughVar)
+{
+    /// <summary>True when the package is missing a public getter, so the game side reaches it through a constructed accessor.</summary>
+    public bool IsPackagePrivate => Package is not null && Package.GetMethod is not { IsPublic: true };
+}
 
 internal sealed record DocComment(string Summary, string? Remarks = null);
 

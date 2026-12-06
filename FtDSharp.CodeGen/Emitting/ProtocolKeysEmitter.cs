@@ -43,7 +43,7 @@ internal static class ProtocolKeysEmitter
     {
         var w = FileHeader.Start(schema.Hash).Line("namespace FtDSharp.Protocol;").Line();
         var members = schema.Members.OrderBy(m => m.Key, StringComparer.Ordinal).ToList();
-        w.Summary("Member ids as constants, for attributes.");
+        w.Summary("Member ids as constants for attributes.");
         w.Block("public static class MemberIds", () =>
         {
             foreach (var m in members) w.Line($"public const ushort {m.Key} = {schema.Ids[m.Key]};");
@@ -53,6 +53,13 @@ internal static class ProtocolKeysEmitter
         {
             foreach (var m in members)
                 w.Line($"public static readonly {m.Value.KeyType} {m.Key} = new(MemberIds.{m.Key}, EntityKind.{Plain(m.Owner)});");
+            w.Line();
+            w.Summary("Key with the given id so a column gets the correct value type.");
+            w.Block("public static MemberKey ById(ushort id) => id switch", () =>
+            {
+                foreach (var m in members) w.Line($"MemberIds.{m.Key} => {m.Key},");
+                w.Line("_ => throw new System.ArgumentOutOfRangeException(nameof(id), id, \"No member has this id.\"),");
+            }, close: "};");
         });
         return w.ToString();
     }

@@ -15,7 +15,7 @@ if (args is not [var target, var output, var itemsFolder])
 var items = Directory.EnumerateFiles(itemsFolder, "*.item", SearchOption.AllDirectories)
     .Select(path => ItemReader.Read(File.ReadAllText(path)))
     .OfType<ScannedItem>();
-var scanned = GameScanner.Scan(LoadableTypes(typeof(Block).Assembly), typeof(IBlockToConstructBlockTypeStorage), items);
+var scanned = GameScanner.Scan(LoadableTypes(typeof(Block).Assembly), items);
 var (schema, report) = SchemaBuilder.Build(scanned, FtdMappingOverrides.Build());
 foreach (var problem in report.Errors)
 {

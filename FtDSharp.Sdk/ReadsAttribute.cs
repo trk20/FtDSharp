@@ -3,8 +3,9 @@ using System.ComponentModel;
 namespace FtDSharp;
 
 /// <summary>
-/// Game members that an SDK property reads. The worker's compiler collects these from a script to decide what each
-/// frame carries. Applied by generated code, not intended for scripts.
+/// Game members that an SDK property reads. 
+/// The worker's compiler collects these from a script to decide what each snapshot carries. 
+/// Applied by generated code, not intended for scripts.
 /// </summary>
 [EditorBrowsable(EditorBrowsableState.Never)]
 [AttributeUsage(AttributeTargets.Property)]

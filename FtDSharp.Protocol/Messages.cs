@@ -3,22 +3,22 @@ using System.Collections.Generic;
 
 namespace FtDSharp.Protocol;
 
-/// <summary>Request from the game to the worker for a frame.</summary>
+/// <summary>Request from the game to the worker, sent with a snapshot.</summary>
 public abstract class Request
 {
     private protected Request() { }
 
     private protected abstract int Kind { get; }
 
-    private protected abstract void WritePayload(ref WireWriter writer);
+    private protected abstract void WritePayload(ref MessageWriter writer);
 
-    internal void Write(ref WireWriter writer)
+    internal void Write(ref MessageWriter writer)
     {
         writer.Int(Kind);
         WritePayload(ref writer);
     }
 
-    internal static Request Read(ref WireReader reader) => reader.Int() switch
+    internal static Request Read(ref MessageReader reader) => reader.Int() switch
     {
         DeployRequest.KindId => DeployRequest.ReadPayload(ref reader),
         var kind => throw new InvalidOperationException($"Unknown request kind {kind}."),
@@ -36,32 +36,32 @@ public sealed class DeployRequest(int id, EntityHandle construct, string project
 
     private protected override int Kind => KindId;
 
-    private protected override void WritePayload(ref WireWriter writer)
+    private protected override void WritePayload(ref MessageWriter writer)
     {
         writer.Int(id);
         writer.Handle(construct);
         writer.String(projectPath);
     }
 
-    internal static DeployRequest ReadPayload(ref WireReader reader) => new(reader.Int(), reader.Handle(), reader.String());
+    internal static DeployRequest ReadPayload(ref MessageReader reader) => new(reader.Int(), reader.Handle(), reader.String());
 }
 
-/// <summary>Event from the worker to the game, sent in its reply for a frame.</summary>
+/// <summary>Event from the worker to the game, sent in its reply to a snapshot.</summary>
 public abstract class WorkerEvent
 {
     private protected WorkerEvent() { }
 
     private protected abstract int Kind { get; }
 
-    private protected abstract void WritePayload(ref WireWriter writer);
+    private protected abstract void WritePayload(ref MessageWriter writer);
 
-    internal void Write(ref WireWriter writer)
+    internal void Write(ref MessageWriter writer)
     {
         writer.Int(Kind);
         WritePayload(ref writer);
     }
 
-    internal static WorkerEvent Read(ref WireReader reader) => reader.Int() switch
+    internal static WorkerEvent Read(ref MessageReader reader) => reader.Int() switch
     {
         LogEvent.KindId => LogEvent.ReadPayload(ref reader),
         DeployResult.KindId => DeployResult.ReadPayload(ref reader),
@@ -81,7 +81,7 @@ public sealed class LogEvent(EntityHandle construct, string behaviour, bool isEr
 
     private protected override int Kind => KindId;
 
-    private protected override void WritePayload(ref WireWriter writer)
+    private protected override void WritePayload(ref MessageWriter writer)
     {
         writer.Handle(construct);
         writer.String(behaviour);
@@ -89,16 +89,18 @@ public sealed class LogEvent(EntityHandle construct, string behaviour, bool isEr
         writer.String(text);
     }
 
-    internal static LogEvent ReadPayload(ref WireReader reader) => new(reader.Handle(), reader.String(), reader.Bool(), reader.String());
+    internal static LogEvent ReadPayload(ref MessageReader reader) => new(reader.Handle(), reader.String(), reader.Bool(), reader.String());
 
     public override string ToString() => $"{construct} {behaviour}{(isError ? " error" : "")}: {text}";
 }
 
 /// <summary>
-/// Outcome of a <see cref="DeployRequest"/>. On success, <see cref="Archive"/> holds the packed source for the game to
-/// store in the construct. On failure, the previous script keeps running and <see cref="Diagnostics"/> shows the reason(s).
+/// Outcome of a <see cref="DeployRequest"/>. 
+/// On success, <see cref="Archive"/> holds the packed source for the game to store in the construct, and <see cref="ReadSet"/> what snapshots must carry for it. 
+/// The project starts on the first snapshot after this result, so that snapshot already carries what it reads. 
+/// On failure, the previous script keeps running and <see cref="Diagnostics"/> shows the reason(s).
 /// </summary>
-public sealed class DeployResult(int requestId, EntityHandle construct, bool succeeded, string hash, IReadOnlyList<string> diagnostics, byte[] archive)
+public sealed class DeployResult(int requestId, EntityHandle construct, bool succeeded, string hash, IReadOnlyList<string> diagnostics, byte[] archive, ReadSet readSet)
     : WorkerEvent
 {
     internal const int KindId = 2;
@@ -109,10 +111,14 @@ public sealed class DeployResult(int requestId, EntityHandle construct, bool suc
     public string Hash => hash;
     public IReadOnlyList<string> Diagnostics => diagnostics;
     public byte[] Archive => archive;
+    public ReadSet ReadSet => readSet;
+
+    public static DeployResult Refused(int requestId, EntityHandle construct, string hash, IReadOnlyList<string> diagnostics) =>
+        new(requestId, construct, false, hash, diagnostics, [], ReadSet.Empty);
 
     private protected override int Kind => KindId;
 
-    private protected override void WritePayload(ref WireWriter writer)
+    private protected override void WritePayload(ref MessageWriter writer)
     {
         writer.Int(requestId);
         writer.Handle(construct);
@@ -121,9 +127,10 @@ public sealed class DeployResult(int requestId, EntityHandle construct, bool suc
         writer.Int(diagnostics.Count);
         foreach (var diagnostic in diagnostics) writer.String(diagnostic);
         writer.Bytes(archive);
+        readSet.Write(ref writer);
     }
 
-    internal static DeployResult ReadPayload(ref WireReader reader)
+    internal static DeployResult ReadPayload(ref MessageReader reader)
     {
         int requestId = reader.Int();
         var construct = reader.Handle();
@@ -131,59 +138,79 @@ public sealed class DeployResult(int requestId, EntityHandle construct, bool suc
         string hash = reader.String();
         var diagnostics = new string[reader.Int()];
         for (int i = 0; i < diagnostics.Length; i++) diagnostics[i] = reader.String();
-        return new DeployResult(requestId, construct, succeeded, hash, diagnostics, reader.Bytes());
+        var archive = reader.Bytes();
+        return new DeployResult(requestId, construct, succeeded, hash, diagnostics, archive, ReadSet.Read(ref reader));
     }
 
     public override string ToString() =>
         succeeded ? $"deploy {requestId} on {construct}: running {hash}" : $"deploy {requestId} on {construct} refused: {string.Join("; ", diagnostics)}";
 }
 
-/// <summary>Message the game publishes for each script tick.</summary>
-public sealed class Frame(TickTime time, ConstructRecord[] constructs, IReadOnlyList<Request> requests)
+/// <summary>
+/// Snapshot of game state that the game publishes at each script tick, with the requests made since the last one.
+/// <see cref="Blocks"/> lists the living blocks that projects read, and <see cref="Columns"/> holds the values of the members they read.
+/// </summary>
+public sealed class GameSnapshot(TickTime time, ConstructRecord[] constructs, BlockRecord[] blocks, IReadOnlyList<MemberColumn> columns, IReadOnlyList<Request> requests)
 {
     public TickTime Time => time;
     public ConstructRecord[] Constructs => constructs;
+    public BlockRecord[] Blocks => blocks;
+    public IReadOnlyList<MemberColumn> Columns => columns;
     public IReadOnlyList<Request> Requests => requests;
 
     internal int Write(Span<byte> region)
     {
-        var writer = new WireWriter(region);
+        var writer = new MessageWriter(region);
         writer.Long(time.Number);
         writer.Double(time.GameTime);
         writer.Double(time.DeltaTime);
         writer.Double(time.RealTime);
-        writer.Records<ConstructRecord>(constructs);
+        writer.Records(constructs);
+        writer.Records(blocks);
+        MemberColumn.WriteAll(ref writer, columns);
         writer.Int(requests.Count);
         foreach (var request in requests) request.Write(ref writer);
         return writer.Position;
     }
 
-    internal static Frame Read(ReadOnlySpan<byte> region)
+    internal static GameSnapshot Read(ReadOnlySpan<byte> region)
     {
-        var reader = new WireReader(region);
+        var reader = new MessageReader(region);
         var time = new TickTime(reader.Long(), reader.Double(), reader.Double(), reader.Double());
         var constructs = reader.Records<ConstructRecord>();
+        var blocks = reader.Records<BlockRecord>();
+        var columns = MemberColumn.ReadAll(ref reader);
         var requests = new Request[reader.Int()];
         for (int i = 0; i < requests.Length; i++) requests[i] = Request.Read(ref reader);
-        return new Frame(time, constructs, requests);
+        return new GameSnapshot(time, constructs, blocks, columns, requests);
     }
 }
 
-internal static class EventSerializer
+/// <summary>
+/// Worker's answer to a snapshot: its events, and the member values that scripts wrote, for the game to apply before the
+/// next physics step.
+/// </summary>
+public sealed class Reply(IReadOnlyList<WorkerEvent> events, IReadOnlyList<MemberColumn> writes)
 {
-    internal static int Write(Span<byte> region, IReadOnlyList<WorkerEvent> events)
+    public static Reply Empty { get; } = new([], []);
+
+    public IReadOnlyList<WorkerEvent> Events => events;
+    public IReadOnlyList<MemberColumn> Writes => writes;
+
+    internal int Write(Span<byte> region)
     {
-        var writer = new WireWriter(region);
+        var writer = new MessageWriter(region);
         writer.Int(events.Count);
         foreach (var e in events) e.Write(ref writer);
+        MemberColumn.WriteAll(ref writer, writes);
         return writer.Position;
     }
 
-    internal static WorkerEvent[] Read(ReadOnlySpan<byte> region)
+    internal static Reply Read(ReadOnlySpan<byte> region)
     {
-        var reader = new WireReader(region);
+        var reader = new MessageReader(region);
         var events = new WorkerEvent[reader.Int()];
         for (int i = 0; i < events.Length; i++) events[i] = WorkerEvent.Read(ref reader);
-        return events;
+        return new Reply(events, MemberColumn.ReadAll(ref reader));
     }
 }

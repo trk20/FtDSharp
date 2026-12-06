@@ -13,7 +13,7 @@ internal static class GameScanner
 {
     private const BindingFlags Declared = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
 
-    public static ScannedGame Scan(IEnumerable<Type> types, Type? storeInterface, IEnumerable<ScannedItem> items)
+    public static ScannedGame Scan(IEnumerable<Type> types, IEnumerable<ScannedItem> items)
     {
         var scanned = types
             .Where(IsPublicConcreteBlock)
@@ -21,7 +21,7 @@ internal static class GameScanner
             .Distinct()
             .OrderBy(t => t.FullName, StringComparer.Ordinal)
             .Select(Describe);
-        return new ScannedGame([.. scanned], Stores(storeInterface), [.. items]);
+        return new ScannedGame([.. scanned], [.. items]);
     }
 
     private static bool IsPublicConcreteBlock(Type type) =>
@@ -122,19 +122,5 @@ internal static class GameScanner
         var baseDefinition = accessor?.GetBaseDefinition();
         if (accessor is null || baseDefinition is null || baseDefinition.DeclaringType == accessor.DeclaringType) return null;
         return baseDefinition.DeclaringType!.GetProperty(property.Name, Declared);
-    }
-
-    private static ImmutableDictionary<Type, string> Stores(Type? storeInterface)
-    {
-        if (storeInterface is null) return ImmutableDictionary<Type, string>.Empty;
-        var stores = ImmutableDictionary.CreateBuilder<Type, string>();
-        foreach (var property in storeInterface.GetProperties())
-        {
-            var type = property.PropertyType;
-            if (!type.IsGenericType || type.GetGenericTypeDefinition() != typeof(BlockStore<>)) continue;
-            var block = type.GetGenericArguments()[0];
-            if (block != typeof(Block) && !block.IsInterface) stores.TryAdd(block, property.Name);
-        }
-        return stores.ToImmutable();
     }
 }

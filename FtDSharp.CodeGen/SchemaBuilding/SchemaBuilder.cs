@@ -376,7 +376,7 @@ internal sealed class SchemaBuildState(ScannedGame scanned, MappingOverrides ove
         _layouts[type.Name] = built.Info;
         foreach (var reserved in built.Nodes.Select(n => n.Name.TrimStart('@')).Where(ReservedMembers.Contains))
             _errors.Add(new GenerationError($"{type.Name}: member {reserved} would hide a member of the hand-written Block; rename it."));
-        return new SdkBlockClass(type.Name, type.Game, type.Base?.Name, isAbstract, isSealed, doc, built.Members, built.Nodes, scanned.Stores.GetValueOrDefault(type.Game));
+        return new SdkBlockClass(type.Name, type.Game, type.Base?.Name, isAbstract, isSealed, doc, built.Members, built.Nodes);
     }
 
     private void AddReadable(PendingSdkType type, MergedTypeOverrides? owner, ScannedReadable readable, LayoutBuilder layout)

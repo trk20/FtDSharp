@@ -78,8 +78,9 @@ internal sealed class BehaviourHost(WorkerGameState gameState)
     /// Applies a snapshot and runs one tick. 
     /// Behaviours whose anchor are gone are ended beforehand so a behaviour doesn't run with a dead anchor entity.
     /// </summary>
-    internal void Tick(TickTime time, ReadOnlySpan<ConstructRecord> snapshot)
+    internal void Tick(GameSnapshot snapshot)
     {
+        var time = snapshot.Time;
         gameState.Apply(snapshot);
         foreach (var instance in _instances.ToArray())
         {
@@ -91,7 +92,7 @@ internal sealed class BehaviourHost(WorkerGameState gameState)
     }
 
     /// <summary>Applies a snapshot without running a tick, so behaviours can be bound to constructs in it.</summary>
-    internal void Refresh(ReadOnlySpan<ConstructRecord> snapshot) => gameState.Apply(snapshot);
+    internal void Refresh(GameSnapshot snapshot) => gameState.Apply(snapshot);
 
     /// <summary>
     /// Name and anchor of every behaviour that has been bound, so that its last commands can still be routed after it ends.

@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <Import Project="..\Game.props" />
+  <Import Project="../Game.props" />
   <!-- Reads the game's assemblies by reflection and writes the generated code for Protocol, Sdk and Mod. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -27,5 +27,5 @@
   <ItemGroup>
     <InternalsVisibleTo Include="FtDSharp.CodeGen.Tests" />
   </ItemGroup>
-  <Import Project="..\Game.targets" />
+  <Import Project="../Game.targets" />
 </Project>

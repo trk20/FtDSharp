@@ -65,7 +65,7 @@ internal sealed record TriggerMemberType : MemberType
     public override string SdkType => "void";
 }
 
-/// <summary>Text turned into a string, carried in the frame's string table.</summary>
+/// <summary>Text turned into a string, carried in the snapshot's string table.</summary>
 internal sealed record TextMemberType : MemberType
 {
     public override string KeyType => "TextMember";

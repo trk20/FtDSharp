@@ -7,7 +7,7 @@ using System.Threading;
 namespace FtDSharp.Protocol;
 
 /// <summary>
-/// Host end of the worker link. Starts the worker process, publishes a frame per tick and collects the reply. 
+/// Host end of the worker link. Starts the worker process, publishes a snapshot per tick and collects the reply. 
 /// Worker gets woken up through stdin and exits when that channel closes.
 /// </summary>
 public sealed class HostLink : IDisposable
@@ -72,12 +72,20 @@ public sealed class HostLink : IDisposable
             Thread.Sleep(5);
         }
         map.DeleteFile();
+        string workerSchema = new MessageReader(map.WorkerSchema).String();
+        if (workerSchema != Schema.Hash)
+        {
+            process.Kill();
+            map.Dispose();
+            throw new IOException(
+                $"The worker was built for game schema {workerSchema} but the mod for {Schema.Hash}. Build and deploy both together.");
+        }
         return new HostLink(map, process);
     }
 
-    public void Publish(Frame frame)
+    public void Publish(GameSnapshot snapshot)
     {
-        _map.WriteInt(SharedMapLayout.FrameBytes, frame.Write(_map.Frame));
+        _map.WriteInt(SharedMapLayout.SnapshotBytes, snapshot.Write(_map.Snapshot));
         _map.WriteLong(SharedMapLayout.PublishSeq, ++_seq);
         _wake.WriteByte(1);
         _wake.Flush();
@@ -95,9 +103,8 @@ public sealed class HostLink : IDisposable
         return true;
     }
 
-    /// <summary>Events in the reply to the last frame. Valid only once <see cref="ReplyReady"/> is true.</summary>
-    public IReadOnlyList<WorkerEvent> ReadEvents() =>
-        EventSerializer.Read(_map.Events.Slice(0, _map.ReadInt(SharedMapLayout.EventBytes)));
+    /// <summary>Reply to the last snapshot. Valid only once <see cref="ReplyReady"/> is true.</summary>
+    public Reply ReadReply() => Reply.Read(_map.Events.Slice(0, _map.ReadInt(SharedMapLayout.EventBytes)));
 
     public void Dispose()
     {

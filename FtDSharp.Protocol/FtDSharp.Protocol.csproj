@@ -7,5 +7,9 @@
     <GameCodeTarget>protocol</GameCodeTarget>
     <RootNamespace>FtDSharp.Protocol</RootNamespace>
   </PropertyGroup>
-  <Import Project="..\GeneratedCode.targets" />
+  <ItemGroup>
+    <!-- SimWorld sends its snapshots and replies using the protocol's format like the game link does. -->
+    <InternalsVisibleTo Include="FtDSharp.Testing" />
+  </ItemGroup>
+  <Import Project="../GeneratedCode.targets" />
 </Project>

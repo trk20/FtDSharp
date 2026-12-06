@@ -12,7 +12,8 @@ public readonly record struct ScriptDiagnostic(Severity Severity, string Id, str
     public override string ToString() => $"{Path}({Line},{Column}): {Severity.ToString().ToLowerInvariant()} {Id}: {Message}";
 }
 
-public sealed record CompileResult(ImmutableArray<ScriptDiagnostic> Diagnostics, ImmutableArray<byte>? Assembly)
+/// <summary>Outcome of a compile. <see cref="ReadSet"/> is what the project reads from the game, empty when it failed.</summary>
+public sealed record CompileResult(ImmutableArray<ScriptDiagnostic> Diagnostics, ImmutableArray<byte>? Assembly, FtDSharp.Protocol.ReadSet ReadSet)
 {
     [System.Diagnostics.CodeAnalysis.MemberNotNullWhen(true, nameof(Assembly))]
     public bool Succeeded => Assembly is not null;
@@ -21,7 +22,7 @@ public sealed record CompileResult(ImmutableArray<ScriptDiagnostic> Diagnostics,
 }
 
 /// <summary>
-/// Compiles a project snapshot: generators -> banned-API -> emit. 
+/// Compiles a project snapshot: generators -> banned-API -> emit -> read set. 
 /// Projects that use a banned API don't produce an assembly even if they compile successfully.
 /// </summary>
 public sealed class ScriptCompiler(
@@ -59,7 +60,9 @@ public sealed class ScriptCompiler(
                 .Select(d => Describe(d, d.Severity == DiagnosticSeverity.Error)))
             .ToImmutableArray();
         bool succeeded = emitted.Success && diagnostics.All(d => d.Severity != Severity.Error);
-        return new CompileResult(diagnostics, succeeded ? [.. image.ToArray()] : null);
+        return succeeded
+            ? new CompileResult(diagnostics, [.. image.ToArray()], ReadSetCollector.Collect(generated))
+            : new CompileResult(diagnostics, null, FtDSharp.Protocol.ReadSet.Empty);
     }
 
     private static ScriptDiagnostic Describe(Diagnostic diagnostic, bool isError)

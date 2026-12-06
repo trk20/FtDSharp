@@ -17,6 +17,10 @@
     <ProjectReference Include="..\FtDSharp.Protocol\FtDSharp.Protocol.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <PackageReference Include="Lib.Harmony" Version="2.2.2" ExcludeAssets="all" GeneratePathProperty="true" NoWarn="NU1701" />
+    <Reference Include="0Harmony"><HintPath>$(PkgLib_Harmony)/lib/net48/0Harmony.dll</HintPath></Reference>
+  </ItemGroup>
+  <ItemGroup>
     <Reference Include="Ftd"><HintPath>$(FtdManaged)Ftd.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Core"><HintPath>$(FtdManaged)Core.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Common"><HintPath>$(FtdManaged)Common.dll</HintPath><Private>false</Private></Reference>
@@ -33,13 +37,13 @@
     <Reference Include="UnityEngine.TextRenderingModule"><HintPath>$(FtdManaged)UnityEngine.TextRenderingModule.dll</HintPath><Private>false</Private></Reference>
   </ItemGroup>
 
-  <Import Project="..\GeneratedCode.targets" />
-  <Import Project="..\Game.targets" />
+  <Import Project="../GeneratedCode.targets" />
+  <Import Project="../Game.targets" />
 
   <!-- Explicit, not after every build: the worker cannot be overwritten while the game runs it. -->
   <Target Name="Deploy" DependsOnTargets="Build">
     <ItemGroup>
-      <_ModFiles Include="$(OutputPath)FtDSharp.Mod.dll;$(OutputPath)FtDSharp.Protocol.dll" />
+      <_ModFiles Include="$(OutputPath)FtDSharp.Mod.dll;$(OutputPath)FtDSharp.Protocol.dll;$(PkgLib_Harmony)/lib/net48/0Harmony.dll" />
       <_ModMetadata Include="mod\**\*" />
       <_Example Include="ExampleProject\**\*" Exclude="ExampleProject\bin\**;ExampleProject\obj\**" />
     </ItemGroup>

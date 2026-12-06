@@ -6,11 +6,11 @@ using System.Text;
 namespace FtDSharp.Protocol;
 
 /// <summary>Little-endian writer over a fixed buffer. Running out of room is a bug in the caller's sizing, so it throws.</summary>
-public ref struct WireWriter
+public ref struct MessageWriter
 {
     private readonly Span<byte> _buffer;
 
-    public WireWriter(Span<byte> buffer)
+    public MessageWriter(Span<byte> buffer)
     {
         _buffer = buffer;
         Position = 0;
@@ -48,7 +48,8 @@ public ref struct WireWriter
     {
         Int(records.Length);
         Take(Padding(Position));
-        MemoryMarshal.AsBytes(records).CopyTo(Take(records.Length * Marshal.SizeOf<T>()));
+        var bytes = MemoryMarshal.AsBytes(records);
+        bytes.CopyTo(Take(bytes.Length));
     }
 
     internal static int Padding(int position) => (8 - position % 8) % 8;
@@ -63,13 +64,28 @@ public ref struct WireWriter
     }
 }
 
-/// <summary>Reader for data written by <see cref="WireWriter"/>.</summary>
-public ref struct WireReader
+/// <summary>
+/// Size of <typeparamref name="T"/> as an array element. 
+/// <c>Marshal.SizeOf</c> gives the size when marshalled instead, which differs for <c>bool</c> (4 instead of 1).
+/// </summary>
+internal static class ElementSize<T> where T : unmanaged
+{
+    public static readonly int Bytes = Measure();
+
+    private static int Measure()
+    {
+        Span<T> one = stackalloc T[1];
+        return MemoryMarshal.AsBytes(one).Length;
+    }
+}
+
+/// <summary>Reader for data written by <see cref="MessageWriter"/>.</summary>
+public ref struct MessageReader
 {
     private readonly ReadOnlySpan<byte> _buffer;
     private int _position;
 
-    public WireReader(ReadOnlySpan<byte> buffer)
+    public MessageReader(ReadOnlySpan<byte> buffer)
     {
         _buffer = buffer;
         _position = 0;
@@ -86,8 +102,8 @@ public ref struct WireReader
     public T[] Records<T>() where T : unmanaged
     {
         int count = Int();
-        Take(WireWriter.Padding(_position));
-        return MemoryMarshal.Cast<byte, T>(Take(count * Marshal.SizeOf<T>())).ToArray();
+        Take(MessageWriter.Padding(_position));
+        return MemoryMarshal.Cast<byte, T>(Take(count * ElementSize<T>.Bytes)).ToArray();
     }
 
     private ReadOnlySpan<byte> Take(int count)

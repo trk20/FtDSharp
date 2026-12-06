@@ -9,7 +9,7 @@ public class SchemaBuilderTests
 {
     /// <summary>Builds the schema for the given types, giving each type a placable item.</summary>
     private static (Schema Schema, GenerationReport Report) Build(MappingOverrides overrides, params Type[] types) =>
-        SchemaBuilder.Build(GameScanner.Scan(types, storeInterface: null, types.Select(t => Item(t.Name, t.Name))), overrides);
+        SchemaBuilder.Build(GameScanner.Scan(types, types.Select(t => Item(t.Name, t.Name))), overrides);
 
     private static ScannedItem Item(string className, string name, string description = "") => new(className, className, name, description, Shown: true);
 
@@ -172,7 +172,7 @@ public class SchemaBuilderTests
     [Test]
     public async Task A_block_type_no_item_places_is_left_out()
     {
-        var scanned = GameScanner.Scan([typeof(FakeCannon), typeof(FakeLaser)], storeInterface: null, [Item(nameof(FakeCannon), "Cannon")]);
+        var scanned = GameScanner.Scan([typeof(FakeCannon), typeof(FakeLaser)], [Item(nameof(FakeCannon), "Cannon")]);
         var (schema, _) = SchemaBuilder.Build(scanned, new MappingOverrides());
 
         schema.Types.Select(t => t.Name).ShouldNotContain(nameof(FakeLaser));
@@ -227,7 +227,7 @@ public class SchemaBuilderTests
     public async Task A_merged_block_appears_as_its_base_which_its_items_describe()
     {
         var overrides = new MappingOverrides().Type<FakePlacedController>(t => t.Merge());
-        var scanned = GameScanner.Scan([typeof(FakePlacedController)], storeInterface: null, [Item(nameof(FakePlacedController), "Controller", "Directs fire.")]);
+        var scanned = GameScanner.Scan([typeof(FakePlacedController)], [Item(nameof(FakePlacedController), "Controller", "Directs fire.")]);
         var (schema, report) = SchemaBuilder.Build(scanned, overrides);
 
         report.Errors.ShouldBeEmpty();
@@ -247,7 +247,7 @@ public class SchemaBuilderTests
             new("menu", "FakeCannonSubConstruct", "Cannon", "Fires shells.", Shown: true, ActiveBlock: "block"),
             new("hidden", nameof(FakeLaser), "Laser", "", Shown: false),
         ];
-        var (schema, _) = SchemaBuilder.Build(GameScanner.Scan([typeof(FakeCannon), typeof(FakeLaser)], storeInterface: null, items), new MappingOverrides());
+        var (schema, _) = SchemaBuilder.Build(GameScanner.Scan([typeof(FakeCannon), typeof(FakeLaser)], items), new MappingOverrides());
 
         Type(schema, nameof(FakeCannon)).Doc.ShouldNotBeNull().Summary.ShouldBe("Cannon: Fires shells.");
         schema.Types.Select(t => t.Name).ShouldNotContain(nameof(FakeLaser));

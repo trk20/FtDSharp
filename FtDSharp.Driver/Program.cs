@@ -3,7 +3,7 @@ using System.Diagnostics;
 using System.Numerics;
 using FtDSharp.Protocol;
 
-// Stand-in for the game: one construct flying along X at 40 m/s, a frame every 25 ms, printing the worker's events.
+// Stand-in for the game: one construct flying along X at 40 m/s, a snapshot every 25 ms, printing the worker's events.
 // Type "deploy" to deploy the project folder again, "quit" to stop.
 
 if (args is not [var projectFolder] || !Directory.Exists(projectFolder))
@@ -52,7 +52,7 @@ while (true)
     tick++;
     var position = new Vector3(tick, 0, 0);
     var time = new TickTime(tick, tick * ScriptClock.Interval, ScriptClock.Interval, clock.Elapsed.TotalSeconds);
-    link.Publish(new Frame(time, [new ConstructRecord(construct, position, new Vector3(40, 0, 0), Quaternion.Identity)], [.. pending]));
+    link.Publish(new GameSnapshot(time, [new ConstructRecord(construct, position, new Vector3(40, 0, 0), Quaternion.Identity)], [], [], [.. pending]));
     pending.Clear();
     if (!link.WaitForReply(TimeSpan.FromSeconds(1)))
     {
@@ -60,7 +60,7 @@ while (true)
         if (!link.WorkerAlive) return 1;
         continue;
     }
-    foreach (var e in link.ReadEvents()) Console.WriteLine($"tick {tick}: {e}");
+    foreach (var e in link.ReadReply().Events) Console.WriteLine($"tick {tick}: {e}");
 
     var wait = TimeSpan.FromMilliseconds(25 * tick) - clock.Elapsed;
     if (wait > TimeSpan.Zero) Thread.Sleep(wait);

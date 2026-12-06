@@ -3,6 +3,7 @@ using System.IO;
 using BrilliantSkies.Core.Timing;
 using BrilliantSkies.Modding;
 using FtDSharp.Protocol;
+using HarmonyLib;
 using UnityEngine;
 
 namespace FtDSharp.Mod;
@@ -23,14 +24,17 @@ public sealed class ScriptsPlugin : GamePlugin
         string worker = Path.Combine(modDirectory, "worker", Path.DirectorySeparatorChar == '\\' ? "FtDSharp.Worker.exe" : "FtDSharp.Worker");
         try
         {
-            var table = new BlockAccessRegistry();
-            GeneratedBlockAccess.Register(table); // Bind generated readers and writers to detect schema mismatch early.
-            Debug.Log($"[FtDSharp] schema {Schema.Hash}: {table.KindCount} kinds, {table.MemberCount} members");
+            var registry = new BlockAccessRegistry();
+            GeneratedBlockAccess.Register(registry); // Bind generated readers and writers to detect schema mismatch early.
+            Debug.Log($"[FtDSharp] schema {Schema.Hash}: {registry.KindCount} kinds, {registry.MemberCount} members");
+            var blocks = new BlockIndexes(registry.KindOf);
+            BlockStateEvents.Changed = blocks.OnStateChanged;
+            BlockStateEvents.Install(new Harmony("ftdsharp.v2"));
 
             var link = HostLink.Start(worker, "host", line => Debug.Log("[FtDSharp worker] " + line), WorkerStartup);
-            var session = new WorkerSession(link, Path.Combine(modDirectory, "Projects", "Example"), message => Debug.Log("[FtDSharp] " + message));
+            var session = new WorkerSession(link, registry, blocks, Path.Combine(modDirectory, "Projects", "Example"), message => Debug.Log("[FtDSharp] " + message));
             SessionLocator.Session = session;
-            var hook = new PostPhysicsHook(() => TryExecute(() => session.PublishFrameIfDue(
+            var hook = new PostPhysicsHook(() => TryExecute(() => session.PublishSnapshotIfDue(
                 StaticConstructablesManager.Constructables, Time.fixedDeltaTime, Time.fixedTimeAsDouble, Time.realtimeSinceStartupAsDouble)));
             GameEvents.UpdateEvent.RegWithEvent(_ => TryExecute(hook.EnsureInstalled));
             GameEvents.PreFixedUpdateEvent.RegWithEvent(_ => TryExecute(session.Collect));

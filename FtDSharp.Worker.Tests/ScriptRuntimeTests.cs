@@ -12,10 +12,10 @@ public class ScriptRuntimeTests
     private static readonly EntityHandle ConstructHandle = new(1, 0);
     private static readonly ConstructRecord Ship = new(ConstructHandle, Vector3.Zero, Vector3.Zero, Quaternion.Identity);
 
-    private static Frame At(long tick, params Request[] requests) =>
-        new(new TickTime(tick, tick * ScriptClock.Interval, ScriptClock.Interval, tick * ScriptClock.Interval), [Ship], requests);
+    private static GameSnapshot At(long tick, params Request[] requests) =>
+        new(new TickTime(tick, tick * ScriptClock.Interval, ScriptClock.Interval, tick * ScriptClock.Interval), [Ship], [], [], requests);
 
-    private static string[] Logs(IEnumerable<WorkerEvent> events) => [.. events.OfType<LogEvent>().Select(e => e.Text)];
+    private static string[] Logs(Reply reply) => [.. reply.Events.OfType<LogEvent>().Select(e => e.Text)];
 
     [Test]
     public async Task Redeploying_swaps_the_running_project_and_the_old_context_unloads()
@@ -26,19 +26,22 @@ public class ScriptRuntimeTests
         runtime.Tick(At(1, new DeployRequest(1, ConstructHandle, project.Path)));
         await runtime.BuildsFinished;
         var deployed = runtime.Tick(At(2));
-        var first = deployed.OfType<DeployResult>().ShouldHaveSingleItem();
+        var first = deployed.Events.OfType<DeployResult>().ShouldHaveSingleItem();
         first.Succeeded.ShouldBeTrue();
         first.Archive.ShouldNotBeEmpty();
-        Logs(deployed).ShouldBe(["first"]);
+        // The project starts on the next tick, whose snapshot carries what it reads.
+        Logs(deployed).ShouldBeEmpty();
+        Logs(runtime.Tick(At(3))).ShouldBe(["first"]);
 
         project.Write("Beacon.cs", TempProject.Beacon("second"));
-        Logs(runtime.Tick(At(3, new DeployRequest(2, ConstructHandle, project.Path)))).ShouldBe(["first"]);
+        Logs(runtime.Tick(At(4, new DeployRequest(2, ConstructHandle, project.Path)))).ShouldBe(["first"]);
         await runtime.BuildsFinished;
-        var swapped = runtime.Tick(At(4));
-        swapped.OfType<DeployResult>().ShouldHaveSingleItem().Succeeded.ShouldBeTrue();
+        var redeployed = runtime.Tick(At(5));
+        redeployed.Events.OfType<DeployResult>().ShouldHaveSingleItem().Succeeded.ShouldBeTrue();
+        Logs(redeployed).ShouldBe(["first"]);
         // The old project runs its part of the tick, then the new one starts on the same tick.
-        Logs(swapped).ShouldBe(["first", "second"]);
-        Logs(runtime.Tick(At(5))).ShouldBe(["second"]);
+        Logs(runtime.Tick(At(6))).ShouldBe(["first", "second"]);
+        Logs(runtime.Tick(At(7))).ShouldBe(["second"]);
 
         ContextIsCollected(ScriptRuntime.ContextName(ConstructHandle, first.Hash)).ShouldBeTrue();
     }
@@ -51,13 +54,14 @@ public class ScriptRuntimeTests
         runtime.Tick(At(1, new DeployRequest(1, ConstructHandle, project.Path)));
         await runtime.BuildsFinished;
         runtime.Tick(At(2));
+        runtime.Tick(At(3));
 
         project.Write("Beacon.cs", "namespace Demo; public sealed class Beacon(Construct ship) : Behaviour { protected override Routine Run() => ");
-        runtime.Tick(At(3, new DeployRequest(2, ConstructHandle, project.Path)));
+        runtime.Tick(At(4, new DeployRequest(2, ConstructHandle, project.Path)));
         await runtime.BuildsFinished;
-        var refused = runtime.Tick(At(4));
+        var refused = runtime.Tick(At(5));
 
-        var result = refused.OfType<DeployResult>().ShouldHaveSingleItem();
+        var result = refused.Events.OfType<DeployResult>().ShouldHaveSingleItem();
         result.Succeeded.ShouldBeFalse();
         result.Diagnostics.ShouldContain(d => d.StartsWith("Beacon.cs(", StringComparison.Ordinal));
         Logs(refused).ShouldBe(["good"]);

@@ -22,6 +22,9 @@ public sealed class Construct
 
     public bool IsAlive => _gameState.IsAlive(Handle);
 
+    /// <summary>The construct's living blocks, including those on its turrets and other sub-constructs.</summary>
+    public BlockSet Blocks => field ??= new BlockSet(_gameState, Handle);
+
     /// <summary>World position, in metres.</summary>
     public Vector3 Position => _gameState.Construct(Handle).Position;
 

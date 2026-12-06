@@ -4,7 +4,7 @@ using System.Reflection;
 namespace FtDSharp.CodeGen.Scanning;
 
 /// <summary>Raw scan of game types and item files, before any overrides are applied.</summary>
-internal sealed record ScannedGame(ImmutableArray<ScannedType> Types, ImmutableDictionary<Type, string> Stores, ImmutableArray<ScannedItem> Items)
+internal sealed record ScannedGame(ImmutableArray<ScannedType> Types, ImmutableArray<ScannedItem> Items)
 {
     public ScannedType? Find(Type type) => Types.FirstOrDefault(t => t.Type == type);
 }

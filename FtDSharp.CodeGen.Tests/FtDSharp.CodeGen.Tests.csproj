@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- Resolve tests against small fake game types, so they need the game's assemblies but not the game's own blocks. -->
-  <Import Project="..\Game.props" />
+  <Import Project="../Game.props" />
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net11.0</TargetFramework>
@@ -22,5 +22,5 @@
     <Reference Include="Localisation"><HintPath>$(FtdManaged)Localisation.dll</HintPath></Reference>
     <Reference Include="UnityEngine.CoreModule"><HintPath>$(FtdManaged)UnityEngine.CoreModule.dll</HintPath></Reference>
   </ItemGroup>
-  <Import Project="..\Game.targets" />
+  <Import Project="../Game.targets" />
 </Project>

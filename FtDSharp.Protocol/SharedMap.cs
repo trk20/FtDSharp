@@ -64,8 +64,9 @@ internal sealed unsafe class SharedMap : IDisposable
         if (!UsesNamedMaps) File.Delete(Location);
     }
 
-    internal Span<byte> Frame => new(_base + SharedMapLayout.FrameOffset, SharedMapLayout.FrameCapacity);
+    internal Span<byte> Snapshot => new(_base + SharedMapLayout.SnapshotOffset, SharedMapLayout.SnapshotCapacity);
     internal Span<byte> Events => new(_base + SharedMapLayout.EventOffset, SharedMapLayout.EventCapacity);
+    internal Span<byte> WorkerSchema => new(_base + SharedMapLayout.WorkerSchema, SharedMapLayout.WorkerSchemaCapacity);
 
     internal long ReadLong(int offset) => Volatile.Read(ref *(long*)(_base + offset));
     internal void WriteLong(int offset, long value) => Volatile.Write(ref *(long*)(_base + offset), value);

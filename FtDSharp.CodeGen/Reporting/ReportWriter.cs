@@ -20,7 +20,7 @@ internal static class ReportWriter
         {
             text.Append($"### {type.Name}");
             if (type.BaseName is not null) text.Append($" : {type.BaseName}");
-            text.Append($" ({type.Game.FullName}{(type.IsAbstract ? ", abstract" : "")}{(type.Store is null ? "" : $", store {type.Store}")})\n\n");
+            text.Append($" ({type.Game.FullName}{(type.IsAbstract ? ", abstract" : "")})\n\n");
             foreach (var node in type.Layout) Node(text, node, "");
             text.Append('\n');
         }

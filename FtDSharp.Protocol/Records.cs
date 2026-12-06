@@ -42,3 +42,19 @@ public readonly struct ConstructRecord
     public Vector3 Velocity { get; }
     public Quaternion Rotation { get; }
 }
+
+/// <summary>Snapshot record for a living block of a construct whose project reads that kind of blocks.</summary>
+[StructLayout(LayoutKind.Sequential)]
+public readonly struct BlockRecord
+{
+    public BlockRecord(EntityHandle handle, EntityHandle construct, EntityKind kind)
+    {
+        Handle = handle;
+        Construct = construct;
+        Kind = kind;
+    }
+
+    public EntityHandle Handle { get; }
+    public EntityHandle Construct { get; }
+    public EntityKind Kind { get; }
+}

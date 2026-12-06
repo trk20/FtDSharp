@@ -5,56 +5,99 @@ using FtDSharp.Protocol;
 namespace FtDSharp.Mod;
 
 /// <summary>
-/// Registry of each block type's kind and block store, and of each member's reader and writer. 
+/// Registry of each block type's kind, and of each member's reader and writer.
 /// Filled by the generated <see cref="GeneratedBlockAccess"/>.
 /// </summary>
 internal sealed class BlockAccessRegistry
 {
     private readonly Dictionary<Type, EntityKind> _kinds = new();
-    private readonly Dictionary<EntityKind, Func<IBlockToConstructBlockTypeStorage, IReadOnlyList<Block?>>> _stores = new();
+    private readonly Dictionary<Type, EntityKind> _kindsOfBlockTypes = new();
     private readonly Dictionary<ushort, MemberAccess> _members = new();
 
     public int KindCount => _kinds.Count;
 
     public int MemberCount => _members.Count;
 
-    public void Kind<TBlock>(EntityKind kind, Func<IBlockToConstructBlockTypeStorage, BlockStore<TBlock>>? store = null)
-        where TBlock : Block
-    {
-        _kinds.Add(typeof(TBlock), kind);
-        if (store is not null) _stores.Add(kind, storage => store(storage).Blocks);
-    }
+    public void Kind<TBlock>(EntityKind kind) where TBlock : Block => _kinds.Add(typeof(TBlock), kind);
 
-    public void Member<TBlock, T>(Member<T> key, Func<TBlock, T> read, Action<TBlock, T>? write = null)
-        where TBlock : Block
-        where T : unmanaged =>
-        _members.Add(key.Id, new MemberAccess<TBlock, T>(read, write));
-
-    public void Member<TBlock>(TextMember key, Func<TBlock, string> read, Action<TBlock, string>? write = null)
+    public void Member<TBlock, T>(MemberKey<T> key, Func<TBlock, T> read, Action<TBlock, T>? write = null)
         where TBlock : Block =>
-        _members.Add(key.Id, new MemberAccess<TBlock, string>(read, write));
+        _members.Add(key.Id, new MemberAccess<TBlock, T>(key, read, write));
 
+    /// <summary>Kind of the nearest registered type of the block, or <see cref="EntityKind.Block"/>.</summary>
     public EntityKind KindOf(Block block)
     {
-        for (var type = block.GetType(); type is not null; type = type.BaseType)
+        var blockType = block.GetType();
+        if (_kindsOfBlockTypes.TryGetValue(blockType, out var known)) return known;
+        var kind = EntityKind.Block;
+        for (var type = blockType; type is not null; type = type.BaseType)
         {
-            if (_kinds.TryGetValue(type, out var kind)) return kind;
+            if (_kinds.TryGetValue(type, out kind)) break;
+            kind = EntityKind.Block;
         }
-        return EntityKind.Block;
+        _kindsOfBlockTypes[blockType] = kind;
+        return kind;
     }
 
-    private abstract class MemberAccess
+    public MemberAccess? Access(ushort id) => _members.TryGetValue(id, out var access) ? access : null;
+}
+
+/// <summary>Reader and writer of a member on the game's blocks.</summary>
+internal abstract class MemberAccess
+{
+    public abstract MemberKey Key { get; }
+
+    /// <summary>Starts a column of this member's values, filled one block at a time.</summary>
+    public abstract MemberColumnBuilder StartColumn();
+
+    /// <summary>
+    /// Writes a column of values from the worker to living blocks. 
+    /// Handles that no longer resolve to a living block are skipped since the block can die between the snapshot message and its reply.
+    /// </summary>
+    public abstract void Apply(MemberColumn column, Func<EntityHandle, Block?> resolve);
+}
+
+internal abstract class MemberColumnBuilder
+{
+    /// <summary>Adds the block's value when the block is of the member's type.</summary>
+    public abstract void Add(Block block, EntityHandle handle);
+
+    /// <summary>The values added, or null when there are none.</summary>
+    public abstract MemberColumn? Build();
+}
+
+internal sealed class MemberAccess<TBlock, T>(MemberKey<T> key, Func<TBlock, T> read, Action<TBlock, T>? write) : MemberAccess
+    where TBlock : Block
+{
+    public override MemberKey Key => key;
+
+    public override MemberColumnBuilder StartColumn() => new Builder(key, read);
+
+    public override void Apply(MemberColumn column, Func<EntityHandle, Block?> resolve)
     {
-        public abstract bool Settable { get; }
+        // Columns are decoded by their key's id, and this access is registered under the same id.
+        if (column is not MemberColumn<T> typed)
+            throw new InvalidOperationException($"Column for {key} holds {column.GetType().Name}, not {typeof(T).Name}.");
+        if (write is null) throw new InvalidOperationException($"The worker wrote {key}, which is read-only.");
+        for (int i = 0; i < typed.Handles.Count; i++)
+        {
+            if (resolve(typed.Handles[i]) is TBlock { IsAlive: true } block) write(block, typed.Values[i]);
+        }
     }
 
-    private sealed class MemberAccess<TBlock, T>(Func<TBlock, T> read, Action<TBlock, T>? write) : MemberAccess
-        where TBlock : Block
+    private sealed class Builder(MemberKey<T> key, Func<TBlock, T> read) : MemberColumnBuilder
     {
-        public Func<TBlock, T> Read => read;
+        private readonly List<EntityHandle> _handles = new();
+        private readonly List<T> _values = new();
 
-        public Action<TBlock, T>? Write => write;
+        public override void Add(Block block, EntityHandle handle)
+        {
+            if (block is not TBlock typed) return;
+            _handles.Add(handle);
+            _values.Add(read(typed));
+        }
 
-        public override bool Settable => write is not null;
+        public override MemberColumn? Build() =>
+            _handles.Count == 0 ? null : new MemberColumn<T>(key, _handles.ToArray(), _values.ToArray());
     }
 }

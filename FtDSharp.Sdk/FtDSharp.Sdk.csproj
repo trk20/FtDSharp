@@ -16,5 +16,5 @@
     <InternalsVisibleTo Include="FtDSharp.Sdk.Tests" />
     <InternalsVisibleTo Include="FtDSharp.Worker" />
   </ItemGroup>
-  <Import Project="..\GeneratedCode.targets" />
+  <Import Project="../GeneratedCode.targets" />
 </Project>

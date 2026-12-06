@@ -5,11 +5,12 @@ using FtDSharp.Protocol;
 namespace FtDSharp.Mod;
 
 /// <summary>
-/// Host end of the worker link. Publishes a frame after the physics step of each script tick and collects the reply
+/// Host end of the worker link. Publishes a snapshot after the physics step of each script tick and collects the reply
 /// at the start of the next physics step (where the Lua box normally runs) so the worker can do its work during game rendering.
 /// Starting early means scripts have less (often effectively zero) impact on game performance.
 /// </summary>
-internal sealed class WorkerSession(HostLink link, string defaultProjectFolder, Action<string> log) : IDisposable
+internal sealed class WorkerSession(HostLink link, BlockAccessRegistry registry, BlockIndexes blocks, string defaultProjectFolder, Action<string> log)
+    : IDisposable
 {
     /// <summary>
     /// Longest blocking wait for a reply. After one timeout the session polls each tick instead, so a worker that
@@ -19,7 +20,8 @@ internal sealed class WorkerSession(HostLink link, string defaultProjectFolder, 
 
     private readonly ScriptClock _clock = new();
     private readonly List<Request> _requests = new();
-    private readonly Dictionary<EntityHandle, ConstructScriptsModule> _modulesInLastFrame = new();
+    private readonly Dictionary<EntityHandle, ConstructScriptsModule> _modulesInLastSnapshot = new();
+    private readonly HashSet<ushort> _failedMembers = [];
     private long _tick;
     private int _nextRequestId = 1;
     private bool _awaitingReply;
@@ -36,23 +38,75 @@ internal sealed class WorkerSession(HostLink link, string defaultProjectFolder, 
         scripts.Console.Deploying(folder);
     }
 
-    public void PublishFrameIfDue(IReadOnlyList<MainConstruct> constructs, double stepSeconds, double gameTime, double realTime)
+    public void PublishSnapshotIfDue(IReadOnlyList<MainConstruct> constructs, double stepSeconds, double gameTime, double realTime)
     {
         if (!_clock.Advance(stepSeconds) || _awaitingReply || !link.WorkerAlive) return;
-        _modulesInLastFrame.Clear();
+        _modulesInLastSnapshot.Clear();
         var records = new ConstructRecord[constructs.Count];
+        var inPlay = new HashSet<MainConstruct>();
+        var blockRecords = new List<BlockRecord>();
+        var columns = new Dictionary<ushort, MemberColumnBuilder>();
         for (int i = 0; i < constructs.Count; i++)
         {
             MainConstruct construct = constructs[i];
             EntityHandle handle = ConstructHandles.Handle(construct);
             UnityEngine.Transform transform = construct.myTransform;
             records[i] = new ConstructRecord(handle, UnityValues.ToNumerics(transform.position), UnityValues.ToNumerics(VelocityOf(construct)), UnityValues.ToNumerics(transform.rotation));
-            if (construct.MainModuleDictionary.Get<ConstructScriptsModule>() is { } module) _modulesInLastFrame[handle] = module;
+            inPlay.Add(construct);
+            if (construct.MainModuleDictionary.Get<ConstructScriptsModule>() is not { } module) continue;
+            _modulesInLastSnapshot[handle] = module;
+            if (module.ReadSet.Kinds.Count > 0) AddBlocks(construct, handle, module.ReadSet, blockRecords, columns);
         }
+        blocks.KeepOnly(inPlay);
         var time = new TickTime(++_tick, gameTime, _clock.TakeDeltaTime(), realTime);
-        link.Publish(new Frame(time, records, _requests.ToArray()));
+        link.Publish(new GameSnapshot(time, records, blockRecords.ToArray(), BuildColumns(columns), _requests.ToArray()));
         _requests.Clear();
         _awaitingReply = true;
+    }
+
+    /// <summary>Adds the construct's living blocks of the kinds it reads and their values of the members it reads.</summary>
+    private void AddBlocks(MainConstruct construct, EntityHandle constructHandle, ReadSet reads, List<BlockRecord> records, Dictionary<ushort, MemberColumnBuilder> columns)
+    {
+        var builders = new List<(ushort Id, MemberColumnBuilder Column)>();
+        foreach (ushort id in reads.Members)
+        {
+            if (_failedMembers.Contains(id) || registry.Access(id) is not { } access) continue;
+            if (!columns.TryGetValue(id, out var column)) columns[id] = column = access.StartColumn();
+            builders.Add((id, column));
+        }
+
+        foreach (var pair in blocks.For(construct).ByKind)
+        {
+            if (!reads.Lists(pair.Key)) continue;
+            foreach (Block block in pair.Value)
+            {
+                if (!block.IsAlive) continue;
+                EntityHandle handle = blocks.Handles.Of(block);
+                records.Add(new BlockRecord(handle, constructHandle, pair.Key));
+                foreach (var (id, column) in builders)
+                {
+                    if (_failedMembers.Contains(id)) continue;
+                    try { column.Add(block, handle); }
+                    catch (Exception ex) { TurnOff(id, $"reading it from {block.GetType().Name}", ex); }
+                }
+            }
+        }
+    }
+
+    private MemberColumn[] BuildColumns(Dictionary<ushort, MemberColumnBuilder> columns)
+    {
+        var built = new List<MemberColumn>(columns.Count);
+        foreach (var pair in columns)
+        {
+            if (!_failedMembers.Contains(pair.Key) && pair.Value.Build() is { } column) built.Add(column);
+        }
+        return built.ToArray();
+    }
+
+    /// <summary>Stops reading and writing a member whose game access failed so the rest keep working.</summary>
+    private void TurnOff(ushort member, string doing, Exception ex)
+    {
+        if (_failedMembers.Add(member)) log($"Member {member} failed while {doing} and is turned off: {ex}");
     }
 
     /// <summary>
@@ -78,17 +132,27 @@ internal sealed class WorkerSession(HostLink link, string defaultProjectFolder, 
         }
         _awaitingReply = false;
         _late = false;
-        foreach (WorkerEvent e in link.ReadEvents()) Route(e);
+        Reply reply = link.ReadReply();
+        foreach (WorkerEvent e in reply.Events) Route(e);
+        foreach (MemberColumn write in reply.Writes) Apply(write);
+    }
+
+    private void Apply(MemberColumn write)
+    {
+        ushort id = write.Key.Id;
+        if (_failedMembers.Contains(id) || registry.Access(id) is not { } access) return;
+        try { access.Apply(write, blocks.Handles.Resolve); }
+        catch (Exception ex) { TurnOff(id, "writing it", ex); }
     }
 
     private void Route(WorkerEvent e)
     {
         switch (e)
         {
-            case LogEvent entry when _modulesInLastFrame.TryGetValue(entry.Construct, out ConstructScriptsModule? scripts):
+            case LogEvent entry when _modulesInLastSnapshot.TryGetValue(entry.Construct, out ConstructScriptsModule? scripts):
                 scripts.Console.Add(entry);
                 break;
-            case DeployResult result when _modulesInLastFrame.TryGetValue(result.Construct, out ConstructScriptsModule? scripts):
+            case DeployResult result when _modulesInLastSnapshot.TryGetValue(result.Construct, out ConstructScriptsModule? scripts):
                 scripts.Apply(result);
                 break;
         }

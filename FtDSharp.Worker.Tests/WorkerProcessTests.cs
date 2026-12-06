@@ -35,7 +35,7 @@ public class WorkerProcessTests
         game.TakeReceived().OfType<LogEvent>().Select(e => e.Text).ShouldBe(["second"]);
     }
 
-    /// <summary>Stand-in for the game: one construct, a frame per tick, and the events from each reply.</summary>
+    /// <summary>Stand-in for the game: one construct, a snapshot per tick, and the events from each reply.</summary>
     private sealed class FakeGame(HostLink link)
     {
         private readonly Queue<WorkerEvent> _received = [];
@@ -45,9 +45,9 @@ public class WorkerProcessTests
         {
             double time = ++_tick * ScriptClock.Interval;
             var tickTime = new TickTime(_tick, time, ScriptClock.Interval, time);
-            link.Publish(new Frame(tickTime, [new ConstructRecord(ConstructHandle, Vector3.Zero, Vector3.Zero, Quaternion.Identity)], requests));
+            link.Publish(new GameSnapshot(tickTime, [new ConstructRecord(ConstructHandle, Vector3.Zero, Vector3.Zero, Quaternion.Identity)], [], [], requests));
             link.WaitForReply(Patience).ShouldBeTrue($"no reply to tick {_tick}");
-            foreach (var e in link.ReadEvents()) _received.Enqueue(e);
+            foreach (var e in link.ReadReply().Events) _received.Enqueue(e);
         }
 
         public WorkerEvent[] TakeReceived()

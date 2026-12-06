@@ -3,28 +3,50 @@ using FtDSharp.Protocol;
 namespace FtDSharp.Hosting;
 
 /// <summary>
-/// Worker's copy of game state: latest snapshot in, commands out. Constructs missing from a snapshot keep their
-/// last record, so anything with a handle to them reads frozen values instead of throwing a NRE.
+/// Worker's copy of game state: latest snapshot in, commands and writes out. Constructs and blocks missing from a snapshot
+/// keep their last values, so anything with a handle to them reads frozen values instead of throwing a NRE.
 /// </summary>
 internal sealed class WorkerGameState
 {
     private readonly Dictionary<EntityHandle, ConstructRecord> _constructs = [];
     private readonly HashSet<EntityHandle> _alive = [];
-    private readonly Dictionary<EntityHandle, FtDSharp.Construct> _handles = [];
-    private readonly List<LogCommand> _commands = [];
-    private readonly MemberValues _members = new();
+    private readonly Dictionary<EntityHandle, FtDSharp.Construct> _constructObjects = [];
 
-    internal void Apply(ReadOnlySpan<ConstructRecord> constructs)
+    private readonly Dictionary<EntityHandle, Block> _blocks = [];
+    private readonly Dictionary<EntityHandle, List<Block>> _livingBlocksByConstruct = [];
+    private readonly HashSet<EntityHandle> _livingBlocks = [];
+
+    private readonly MemberTable _values = new();
+    private readonly MemberTable _writes = new();
+    private readonly HashSet<(EntityHandle, ushort)> _reportedDeadWrites = [];
+    private readonly List<LogCommand> _commands = [];
+
+    internal void Apply(GameSnapshot snapshot)
     {
         _alive.Clear();
-        foreach (ref readonly var record in constructs)
+        foreach (var record in snapshot.Constructs)
         {
             _constructs[record.Handle] = record;
             _alive.Add(record.Handle);
         }
+
+        _livingBlocks.Clear();
+        // New lists for each snapshot, because a script might still be enumerating the previous snapshot's lists across an await.
+        _livingBlocksByConstruct.Clear();
+        foreach (var record in snapshot.Blocks)
+        {
+            if (!_blocks.TryGetValue(record.Handle, out var block))
+                _blocks[record.Handle] = block = BlockFactory.Create(record.Kind, this, record.Handle);
+            _livingBlocks.Add(record.Handle);
+            if (!_livingBlocksByConstruct.TryGetValue(record.Construct, out var ofConstruct))
+                _livingBlocksByConstruct[record.Construct] = ofConstruct = [];
+            ofConstruct.Add(block);
+        }
+
+        foreach (var column in snapshot.Columns) _values.Apply(column);
     }
 
-    internal bool IsAlive(EntityHandle handle) => _alive.Contains(handle);
+    internal bool IsAlive(EntityHandle construct) => _alive.Contains(construct);
 
     internal ConstructRecord Construct(EntityHandle handle) => _constructs[handle];
 
@@ -32,19 +54,34 @@ internal sealed class WorkerGameState
     {
         if (!_constructs.ContainsKey(handle))
             throw new ArgumentException($"No construct {handle} has been in a snapshot.", nameof(handle));
-        if (!_handles.TryGetValue(handle, out var construct))
-            _handles[handle] = construct = new FtDSharp.Construct(this, handle);
+        if (!_constructObjects.TryGetValue(handle, out var construct))
+            _constructObjects[handle] = construct = new FtDSharp.Construct(this, handle);
         return construct;
     }
 
-    // Members read as their defaults and writes stay in the worker until the frame carrying member columns is implemented.
-    internal T Read<T>(EntityHandle entity, Member<T> member) where T : unmanaged => _members.Read(entity, member);
+    internal bool IsBlockAlive(EntityHandle block) => _livingBlocks.Contains(block);
 
-    internal void Write<T>(EntityHandle entity, Member<T> member, T value) where T : unmanaged => _members.Write(entity, member, value);
+    internal IReadOnlyList<Block> BlocksOf(EntityHandle construct) =>
+        _livingBlocksByConstruct.TryGetValue(construct, out var blocks) ? blocks : [];
 
-    internal string Read(EntityHandle entity, TextMember member) => _members.Read(entity, member);
+    internal T Read<T>(EntityHandle entity, MemberKey<T> member) => _values.Get(entity, member);
 
-    internal void Write(EntityHandle entity, TextMember member, string value) => _members.Write(entity, member, value);
+    /// <summary>
+    /// Updates the script's view for the rest of the tick and queues the value for the game. 
+    /// A write to a dead block is ignored and reported once per block and member to the behaviour that made it.
+    ///
+    /// </summary>
+    internal void Write<T>(EntityHandle entity, MemberKey<T> member, T value)
+    {
+        if (!_livingBlocks.Contains(entity))
+        {
+            if (_reportedDeadWrites.Add((entity, member.Id)) && Routines.CurrentRoutine.Owner is { } owner)
+                owner.Log(LogLevel.Error, $"Wrote {member} on block {entity}, which is not alive. The write was ignored.");
+            return;
+        }
+        _values.Set(entity, member, value);
+        _writes.Set(entity, member, value);
+    }
 
     internal void Add(LogCommand command) => _commands.Add(command);
 
@@ -53,5 +90,12 @@ internal sealed class WorkerGameState
         var commands = _commands.ToArray();
         _commands.Clear();
         return commands;
+    }
+
+    internal MemberColumn[] DrainWrites()
+    {
+        var writes = _writes.ToColumns();
+        _writes.Clear();
+        return writes;
     }
 }

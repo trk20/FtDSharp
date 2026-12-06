@@ -21,11 +21,9 @@ public struct RoutineMethodBuilder
         where TStateMachine : IAsyncStateMachine
     {
 #pragma warning disable IDE0017 // An object initializer would box the state machine before _routine is assigned.
-        _routine = new AsyncRoutine(MethodName(typeof(TStateMachine).Name))
-        {
+        _routine = new AsyncRoutine(MethodName(typeof(TStateMachine).Name));
+        _routine.StateMachine = stateMachine;
 #pragma warning restore IDE0017
-            StateMachine = stateMachine
-        };
     }
 
     /// <summary>Unused; the state machine is captured in <see cref="Start{TStateMachine}"/>.</summary>

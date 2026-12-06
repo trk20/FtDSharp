@@ -3,7 +3,12 @@ using FtDSharp.Protocol;
 
 namespace FtDSharp;
 
-/// <summary>A block on a construct. Generated subclasses add the members of each game block type.</summary>
+/// <summary>
+/// A block on a construct. Generated subclasses add the members of each game block type. 
+/// Once the block is destroyed, reads return its last known values, writes are ignored and <see cref="IsAlive"/> is false. 
+/// A repaired block is the same block with its <see cref="IsAlive"/> true again.
+/// </summary>
+[BlockKind((ushort)EntityKind.Block)]
 public partial class Block
 {
     internal Block(WorkerGameState gameState, EntityHandle handle)
@@ -16,11 +21,10 @@ public partial class Block
 
     internal EntityHandle Handle { get; }
 
-    internal T Read<T>(Member<T> member) where T : unmanaged => GameState.Read(Handle, member);
+    /// <summary>False while the block is destroyed, or once it is removed from its construct.</summary>
+    public bool IsAlive => GameState.IsBlockAlive(Handle);
 
-    internal void Write<T>(Member<T> member, T value) where T : unmanaged => GameState.Write(Handle, member, value);
+    internal T Read<T>(MemberKey<T> member) => GameState.Read(Handle, member);
 
-    internal string Read(TextMember member) => GameState.Read(Handle, member);
-
-    internal void Write(TextMember member, string value) => GameState.Write(Handle, member, value);
+    internal void Write<T>(MemberKey<T> member, T value) => GameState.Write(Handle, member, value);
 }

@@ -43,6 +43,7 @@ internal static class SdkEmitter
         var w = FileHeader.Start(context.Schema.Hash).Line(Usings).Line("namespace FtDSharp;").Line();
         if (type.Doc is { } doc) w.Doc(doc);
         var modifiers = type.IsAbstract ? "abstract " : type.IsSealed ? "sealed " : "";
+        if (type.BaseName is not null) w.Line($"[BlockKind((ushort)EntityKind.{Plain(type.Name)})]");
         w.Block(type.BaseName is null ? $"public partial class {type.Name}" : $"public {modifiers}partial class {type.Name} : {type.BaseName}", () =>
         {
             if (type.BaseName is not null)

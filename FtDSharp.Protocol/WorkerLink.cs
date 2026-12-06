@@ -1,10 +1,9 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
 
 namespace FtDSharp.Protocol;
 
-/// <summary>Worker end of the link. Waits for each frame and writes the reply.</summary>
+/// <summary>Worker end of the link. Waits for each snapshot and writes the reply.</summary>
 public sealed class WorkerLink : IDisposable
 {
     private readonly SharedMap _map;
@@ -21,15 +20,17 @@ public sealed class WorkerLink : IDisposable
     public static WorkerLink Open(string mapLocation, Stream wake, int processId)
     {
         var map = SharedMap.Open(mapLocation);
+        var schema = new MessageWriter(map.WorkerSchema);
+        schema.String(Schema.Hash);
         map.WriteLong(SharedMapLayout.WorkerReady, processId);
         return new WorkerLink(map, wake);
     }
 
     /// <summary>
-    /// Blocks until the game publishes a new frame. Returns null when the game shuts the link down or its process is
+    /// Blocks until the game publishes a new snapshot. Returns null when the game shuts the link down or its process is
     /// gone, which closes the wake pipe.
     /// </summary>
-    public Frame? NextFrame()
+    public GameSnapshot? NextSnapshot()
     {
         while (true)
         {
@@ -37,14 +38,14 @@ public sealed class WorkerLink : IDisposable
             long seq = _map.ReadLong(SharedMapLayout.PublishSeq);
             if (seq == _handled) continue;
             _handled = seq;
-            return Frame.Read(_map.Frame.Slice(0, _map.ReadInt(SharedMapLayout.FrameBytes)));
+            return GameSnapshot.Read(_map.Snapshot.Slice(0, _map.ReadInt(SharedMapLayout.SnapshotBytes)));
         }
     }
 
-    /// <summary>Writes the reply to the frame last returned by <see cref="NextFrame"/>.</summary>
-    public void Reply(IReadOnlyList<WorkerEvent> events)
+    /// <summary>Writes the reply to the snapshot last returned by <see cref="NextSnapshot"/>.</summary>
+    public void Reply(Reply reply)
     {
-        _map.WriteInt(SharedMapLayout.EventBytes, EventSerializer.Write(_map.Events, events));
+        _map.WriteInt(SharedMapLayout.EventBytes, reply.Write(_map.Events));
         _map.WriteLong(SharedMapLayout.DoneSeq, _handled);
     }
 

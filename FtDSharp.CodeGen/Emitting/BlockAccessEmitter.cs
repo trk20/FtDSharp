@@ -3,7 +3,7 @@ using FtDSharp.CodeGen.SchemaBuilding;
 namespace FtDSharp.CodeGen.Emitting;
 
 /// <summary>
-/// Writes the game side: how each kind of block is found, and how each member is read from and written to the game.
+/// Writes the game side: the kind of each block type, and how each member is read from and written to the game.
 /// </summary>
 internal static class BlockAccessEmitter
 {
@@ -36,9 +36,7 @@ internal static class BlockAccessEmitter
     private static void Register(CodeWriter w, SdkBlockClass type)
     {
         var game = TypeNames.Global(type.Game);
-        w.Line(type.Store is null
-            ? $"table.Kind<{game}>(EntityKind.{Plain(type.Name)});"
-            : $"table.Kind<{game}>(EntityKind.{Plain(type.Name)}, storage => storage.{type.Store});");
+        w.Line($"table.Kind<{game}>(EntityKind.{Plain(type.Name)});");
         foreach (var member in type.Members)
         {
             var path = member.Path;

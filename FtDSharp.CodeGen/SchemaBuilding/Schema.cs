@@ -27,8 +27,7 @@ internal sealed record SdkBlockClass(
     bool IsSealed,
     DocComment? Doc,
     ImmutableArray<GameMember> Members,
-    ImmutableArray<LayoutNode> Layout,
-    string? Store);
+    ImmutableArray<LayoutNode> Layout);
 
 /// <summary>
 /// Game value exposed to scripts. <see cref="Key"/> comes from the game path so it doesn't change when the SDK layout

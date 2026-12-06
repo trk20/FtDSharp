@@ -5,9 +5,9 @@ using FtDSharp.Protocol;
 namespace FtDSharp.Worker;
 
 /// <summary>
-/// Runs each construct's deployed project against frames published by the game. 
-/// Deploys compile in the background and take effect on the first tick after they finish. 
-/// A failed deploy leaves the previous project running.
+/// Runs each construct's deployed project against snapshots published by the game. 
+/// Deploys compile in the background and a finished deploy is reported with what the project reads
+/// The project starts on the next tick, and a snapshot carries the reported reads. A failed deploy leaves the previous project running.
 /// </summary>
 public sealed class ScriptRuntime(ScriptCompiler compiler)
 {
@@ -16,33 +16,53 @@ public sealed class ScriptRuntime(ScriptCompiler compiler)
 
     private readonly BehaviourHost _host = new(new WorkerGameState());
     private readonly Dictionary<EntityHandle, LoadedScript> _running = [];
+    private readonly Dictionary<EntityHandle, LoadedScript> _starting = [];
     private readonly List<(DeployRequest Request, Task<CompiledDeploy> Build)> _pending = [];
 
     /// <summary>Completes when every deploy accepted so far has finished compiling.</summary>
     public Task BuildsFinished => Task.WhenAll(_pending.Select(p => p.Build));
 
-    public IReadOnlyList<WorkerEvent> Tick(Frame frame)
+    public Reply Tick(GameSnapshot snapshot)
     {
-        foreach (var request in frame.Requests)
+        foreach (var request in snapshot.Requests)
         {
             if (request is DeployRequest deploy) _pending.Add((deploy, Task.Run(() => BuildProject(deploy.ProjectPath))));
         }
 
-        _host.Tick(frame.Time, frame.Constructs);
+        _host.Tick(snapshot);
         var events = new List<WorkerEvent>();
         UnloadDeparted();
+        StartDeployed();
         ApplyFinishedDeploys(events);
         CollectLogs(events);
-        return events;
+        return new Reply(events, _host.GameState.DrainWrites());
     }
 
     private void UnloadDeparted()
     {
-        foreach (var construct in _running.Keys.Where(v => !_host.GameState.IsAlive(v)).ToArray())
+        foreach (var scripts in new[] { _running, _starting })
         {
-            _running[construct].Unload();
-            _running.Remove(construct);
+            foreach (var construct in scripts.Keys.Where(v => !_host.GameState.IsAlive(v)).ToArray())
+            {
+                scripts[construct].Unload();
+                scripts.Remove(construct);
+            }
         }
+    }
+
+    private void StartDeployed()
+    {
+        foreach (var (construct, script) in _starting)
+        {
+            if (_running.Remove(construct, out var previous))
+            {
+                foreach (var instance in _host.BoundTo(construct)) _host.Unbind(instance);
+                previous.Unload();
+            }
+            _running[construct] = script;
+            foreach (var behaviour in script.Catalog.ConstructBehaviourFactories) _host.Bind(behaviour, construct);
+        }
+        _starting.Clear();
     }
 
     private void ApplyFinishedDeploys(List<WorkerEvent> events)
@@ -50,27 +70,21 @@ public sealed class ScriptRuntime(ScriptCompiler compiler)
         while (_pending is [var (request, build), ..] && build.IsCompleted)
         {
             _pending.RemoveAt(0);
-            events.Add(Apply(request, build.Result));
+            events.Add(Stage(request, build.Result));
         }
     }
 
-    private DeployResult Apply(DeployRequest request, CompiledDeploy build)
+    private DeployResult Stage(DeployRequest request, CompiledDeploy build)
     {
         var diagnostics = build.Diagnostics;
         if (build.Assembly is not { } assembly)
-            return new DeployResult(request.Id, request.Construct, false, build.Hash, diagnostics, []);
+            return DeployResult.Refused(request.Id, request.Construct, build.Hash, diagnostics);
         if (!_host.GameState.IsAlive(request.Construct))
-            return new DeployResult(request.Id, request.Construct, false, build.Hash, [.. diagnostics, "The construct is not in play."], []);
+            return DeployResult.Refused(request.Id, request.Construct, build.Hash, [.. diagnostics, "The construct is not in play."]);
 
-        var script = LoadedScript.Load(ContextName(request.Construct, build.Hash), assembly.AsSpan());
-        if (_running.Remove(request.Construct, out var previous))
-        {
-            foreach (var instance in _host.BoundTo(request.Construct)) _host.Unbind(instance);
-            previous.Unload();
-        }
-        _running[request.Construct] = script;
-        foreach (var behaviour in script.Catalog.ConstructBehaviourFactories) _host.Bind(behaviour, request.Construct);
-        return new DeployResult(request.Id, request.Construct, true, build.Hash, diagnostics, build.Archive);
+        if (_starting.Remove(request.Construct, out var superseded)) superseded.Unload();
+        _starting[request.Construct] = LoadedScript.Load(ContextName(request.Construct, build.Hash), assembly.AsSpan());
+        return new DeployResult(request.Id, request.Construct, true, build.Hash, diagnostics, build.Archive, build.ReadSet);
     }
 
     public static string ContextName(EntityHandle construct, string hash) => $"Script {construct} {hash}";
@@ -95,14 +109,15 @@ public sealed class ScriptRuntime(ScriptCompiler compiler)
     private CompiledDeploy BuildProject(string projectPath)
     {
         if (!ProjectFolder.TryRead(projectPath, out var snapshot))
-            return new CompiledDeploy("", [$"Could not read the project folder {projectPath}."], null, []);
+            return new CompiledDeploy("", [$"Could not read the project folder {projectPath}."], null, [], ReadSet.Empty);
         var compiled = compiler.Compile(snapshot);
         return new CompiledDeploy(
             snapshot.Hash.Short,
             [.. compiled.Diagnostics.Select(d => d.ToString())],
             compiled.Assembly?.ToArray(),
-            compiled.Succeeded ? ProjectArchive.Pack(snapshot) : []);
+            compiled.Succeeded ? ProjectArchive.Pack(snapshot) : [],
+            compiled.ReadSet);
     }
 
-    private sealed record CompiledDeploy(string Hash, string[] Diagnostics, byte[]? Assembly, byte[] Archive);
+    private sealed record CompiledDeploy(string Hash, string[] Diagnostics, byte[]? Assembly, byte[] Archive, ReadSet ReadSet);
 }

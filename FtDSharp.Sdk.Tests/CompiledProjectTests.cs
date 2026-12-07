@@ -86,16 +86,75 @@ public class CompiledProjectTests
         Path.Combine(Path.GetDirectoryName(thisFile)!, "..", "FtDSharp.Mod", "ExampleProject");
 
     [Test]
-    [Arguments("System.IO.File.ReadAllText(\"secrets.txt\")", "System.IO")]
-    [Arguments("new FtDSharp.Hosting.ConstructBehaviourFactory(\"x\", c => null!).Name", "FtDSharp.Hosting")]
-    public void A_project_using_a_banned_symbol_is_refused(string expression, string banned)
+    [Arguments("System.IO.File.ReadAllText(\"secrets.txt\");")]
+    [Arguments("new FtDSharp.Hosting.ConstructBehaviourFactory(\"x\", c => null!);")]
+    [Arguments("Type.GetType(\"System.IO.File\", null, null, false, false);")]
+    [Arguments("Delegate.CreateDelegate(typeof(Func<string, string>), typeof(string), \"Copy\");")]
+    [Arguments("typeof(string).InvokeMember(\"Copy\", default, null, null, null);")]
+    [Arguments("var assembly = typeof(string).Assembly;")]
+    [Arguments("var type = \"\".GetType();")]
+    [Arguments("Func<int> f = () => 1; var method = f.Method;")]
+    [Arguments("System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(string));")]
+    [Arguments("AppContext.SetSwitch(\"x\", true);")]
+    [Arguments("GC.Collect();")]
+    [Arguments("System.Threading.Tasks.Task.Run(() => { });")]
+    [Arguments("System.Threading.ThreadPool.QueueUserWorkItem(_ => { });")]
+    [Arguments("new System.Threading.Timer(_ => { }, null, 0, 1);")]
+    [Arguments("System.ComponentModel.TypeDescriptor.CreateInstance(null, typeof(string), null, null);")]
+    [Arguments("System.Linq.Expressions.Expression<Func<int>> e = () => 1; e.Compile();")]
+    [Arguments("new System.Xml.XmlDocument().Load(\"secrets.xml\");")]
+    [Arguments("new System.Resources.ResourceReader(\"secrets.resources\");")]
+    [Arguments("Console.ReadLine();")]
+    public void A_project_reaching_outside_the_script_surface_is_refused(string statement)
     {
-        var leak = new SourceFile("Leak.cs", $"namespace Demo; static class Leak {{ public static object Get() => {expression}; }}");
+        var leak = new SourceFile("Leak.cs", $"namespace Demo; static class Leak {{ public static void Run() {{ {statement} }} }}");
 
         var build = Compiler.Compile(Project(leak));
 
         build.Succeeded.ShouldBeFalse();
-        build.Errors.ShouldContain(e => e.Id == "RS0030" && e.Path == "Leak.cs" && e.Message.Contains(banned));
+        build.Errors.ShouldContain(e => e.Path == "Leak.cs");
+    }
+
+    [Test]
+    public void Everyday_language_and_library_features_are_allowed_in_scripts()
+    {
+        var everyday = new SourceFile("Everyday.cs", """
+            using System.Collections.Immutable;
+            using System.Text;
+            using System.Text.RegularExpressions;
+
+            namespace Demo;
+
+            public sealed record Reading(string Name, float Value);
+
+            public sealed class Everyday(Construct ship) : Behaviour
+            {
+                private readonly Dictionary<Type, int> _counts = new() { [typeof(Reading)] = 0 };
+
+                protected override async Routine Run()
+                {
+                    int[] values = [3, 1, 2, ..Enumerable.Range(4, 3)];
+                    var middle = values[1..^1];
+                    var (low, high) = (values.Min(), values.Max());
+                    var readings = values.Select(v => new Reading($"r{v}", MathF.Sqrt(v))).OrderBy(r => r.Value).ToList();
+                    var names = readings.Select(r => r.Name).ToImmutableArray();
+                    var text = new StringBuilder().AppendJoin(", ", names).ToString();
+                    bool numbered = Regex.IsMatch(text, @"r\d");
+                    Span<int> buffer = stackalloc int[4];
+                    buffer.Fill(Random.Shared.Next(10));
+                    var lazy = new Lazy<Vector3>(() => Vector3.Normalize(ship.Velocity + Vector3.UnitY));
+                    string kind = readings[0] switch { { Value: > 1 } => "big", _ => "small" };
+                    var parsed = int.Parse("42") + (int)System.Numerics.BigInteger.Pow(2, 3);
+                    foreach (var reading in readings) _counts[typeof(Reading)]++;
+                    Log($"{middle.Length} {low}-{high} {text} {numbered} {buffer[0]} {lazy.Value.Y:0.0} {kind} {parsed} {nameof(Reading)}");
+                    await 1.Seconds;
+                }
+            }
+            """);
+
+        var build = Compiler.Compile(Project(everyday));
+
+        build.Errors.ShouldBeEmpty();
     }
 
     [Test]

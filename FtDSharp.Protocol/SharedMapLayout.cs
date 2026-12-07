@@ -20,9 +20,18 @@ internal static class SharedMapLayout
     // Written by the worker on a separate cache line.
     internal const int DoneSeq = 64;
     internal const int EventBytes = 72;
+    /// <summary>Handle of the construct whose script code the worker is running, packed by <see cref="RunningScript"/>.</summary>
+    internal const int RunningScriptOf = 80;
     internal const int WorkerReady = 128;
 
     /// <summary>Worker's <see cref="Schema.Hash"/>, written before <see cref="WorkerReady"/>.</summary>
     internal const int WorkerSchema = 192;
     internal const int WorkerSchemaCapacity = 256;
+
+    internal static class RunningScript
+    {
+        internal static long Pack(EntityHandle<ConstructEntity> construct) => ((long)construct.Index << 32) | (uint)construct.Generation;
+
+        internal static EntityHandle<ConstructEntity> Unpack(long packed) => new((int)(packed >> 32), (int)packed);
+    }
 }

@@ -29,6 +29,18 @@ public sealed class ScriptConsole
         Diagnostics = [];
     }
 
+    public void WorkerStopped(string what)
+    {
+        Status = $"The script worker {what}. Restarting it ...";
+        Diagnostics = [];
+    }
+
+    public void StoppedTheWorker()
+    {
+        Status = "Not running: the script worker crashed or hung while running this project. Deploy to run it again.";
+        Diagnostics = [];
+    }
+
     public void Apply(DeployResult result)
     {
         Status = result.Succeeded

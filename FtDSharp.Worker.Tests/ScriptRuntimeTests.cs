@@ -23,7 +23,7 @@ public class ScriptRuntimeTests
     public async Task Redeploying_swaps_the_running_project_and_the_old_context_unloads()
     {
         using var project = TempProject.With("Beacon.cs", TempProject.Beacon("first"));
-        var runtime = new ScriptRuntime(Compiler);
+        var runtime = new ScriptRuntime(Compiler, _ => { });
 
         runtime.Tick(At(1, new DeployRequest(1, ConstructHandle, project.Path)));
         await runtime.BuildsFinished;
@@ -49,10 +49,27 @@ public class ScriptRuntimeTests
     }
 
     [Test]
+    public async Task The_construct_whose_script_is_running_is_reported_and_cleared_once_its_code_returns()
+    {
+        using var project = TempProject.With("Beacon.cs", TempProject.Beacon("running"));
+        var reports = new List<EntityHandle<ConstructEntity>>();
+        var runtime = new ScriptRuntime(Compiler, reports.Add);
+        runtime.Tick(At(1, new DeployRequest(1, ConstructHandle, project.Path)));
+        await runtime.BuildsFinished;
+        runtime.Tick(At(2));
+        reports.Clear();
+
+        Logs(runtime.Tick(At(3))).ShouldBe(["running"]);
+
+        reports.ShouldContain(ConstructHandle);
+        reports[^1].ShouldBe(default);
+    }
+
+    [Test]
     public async Task A_deploy_that_does_not_compile_leaves_the_previous_project_running()
     {
         using var project = TempProject.With("Beacon.cs", TempProject.Beacon("good"));
-        var runtime = new ScriptRuntime(Compiler);
+        var runtime = new ScriptRuntime(Compiler, _ => { });
         runtime.Tick(At(1, new DeployRequest(1, ConstructHandle, project.Path)));
         await runtime.BuildsFinished;
         runtime.Tick(At(2));
@@ -73,7 +90,7 @@ public class ScriptRuntimeTests
     public async Task A_saved_project_runs_on_a_construct_restored_from_its_archive()
     {
         using var project = TempProject.With("Beacon.cs", TempProject.Beacon("saved"));
-        var runtime = new ScriptRuntime(Compiler);
+        var runtime = new ScriptRuntime(Compiler, _ => { });
         runtime.Tick(At(1, new DeployRequest(1, ConstructHandle, project.Path)));
         await runtime.BuildsFinished;
         var archive = runtime.Tick(At(2)).Events.OfType<DeployResult>().ShouldHaveSingleItem().Archive;
@@ -92,7 +109,7 @@ public class ScriptRuntimeTests
     [Test]
     public async Task An_unreadable_saved_project_is_refused()
     {
-        var runtime = new ScriptRuntime(Compiler);
+        var runtime = new ScriptRuntime(Compiler, _ => { });
         var result = await ResultOf(runtime, (tick, requests) => At(tick, requests), 1, new RestoreRequest(1, ConstructHandle, [1, 2, 3]));
         result.Succeeded.ShouldBeFalse();
         Logs(runtime.Tick(At(3))).ShouldBeEmpty();

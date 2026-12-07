@@ -8,6 +8,10 @@
     <ServerGarbageCollector>false</ServerGarbageCollector>
   </PropertyGroup>
   <ItemGroup>
+    <!-- OOM instead of slowing the whole machine - max 2 GiB. -->
+    <RuntimeHostConfigurationOption Include="System.GC.HeapHardLimit" Value="2147483648" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\FtDSharp.Projects\FtDSharp.Projects.csproj" />
     <ProjectReference Include="..\FtDSharp.Protocol\FtDSharp.Protocol.csproj" />
   </ItemGroup>

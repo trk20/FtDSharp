@@ -10,13 +10,14 @@ namespace FtDSharp.Worker;
 /// Deploys and restores compile in the background, and a finished one is reported with what the project reads.
 /// The project starts on the next tick, and a snapshot carries the reported reads. A failed deploy leaves the previous project running.
 /// Builds are kept by content hash, so constructs that carry the same project compile it once.
+/// <paramref name="runningScriptOf"/> receives the construct whose script code is about to run, and the default handle once none is.
 /// </summary>
-public sealed class ScriptRuntime(ScriptCompiler compiler)
+public sealed class ScriptRuntime(ScriptCompiler compiler, Action<EntityHandle<ConstructEntity>> runningScriptOf)
 {
     private const int MaxLinesPerBehaviourPerTick = 100;
     private const int MaxLineLength = 2000;
 
-    private readonly BehaviourHost _host = new(new WorkerGameState());
+    private readonly BehaviourHost _host = new(new WorkerGameState(), runningScriptOf);
     private readonly Dictionary<EntityHandle<ConstructEntity>, LoadedScript> _running = [];
     private readonly Dictionary<EntityHandle<ConstructEntity>, LoadedScript> _starting = [];
     private readonly List<PendingBuild> _pending = [];
@@ -94,7 +95,10 @@ public sealed class ScriptRuntime(ScriptCompiler compiler)
             return DeployResult.Refused(requestId, construct, build.Hash, [.. diagnostics, "The construct is not in play."]);
 
         if (_starting.Remove(construct, out var superseded)) superseded.Unload();
-        _starting[construct] = LoadedScript.Load(ContextName(construct, build.Hash), assembly.AsSpan());
+        // Loading runs the project's module initializers, which are script code.
+        runningScriptOf(construct);
+        try { _starting[construct] = LoadedScript.Load(ContextName(construct, build.Hash), assembly.AsSpan()); }
+        finally { runningScriptOf(default); }
         return new DeployResult(requestId, construct, true, build.Hash, diagnostics, build.Archive, build.ReadSet);
     }
 

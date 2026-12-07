@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
 using FtDSharp.Protocol;
 
 namespace FtDSharp.Mod;
@@ -8,8 +10,10 @@ namespace FtDSharp.Mod;
 /// Host end of the worker link. Publishes a snapshot after the physics step of each script tick and collects the reply
 /// at the start of the next physics step (where the Lua box normally runs) so the worker can do its work during game rendering.
 /// Starting early means scripts have less (often effectively zero) impact on game performance.
+/// A worker that dies or stops answering is replaced, and the new one restores every construct's project except the one
+/// that was running at the time, so a broken project cannot stop the worker over and over.
 /// </summary>
-internal sealed class WorkerSession(HostLink link, BlockAccessRegistry registry, BlockIndexes blocks, string defaultProjectFolder, Action<string> log)
+internal sealed class WorkerSession(WorkerSupervisor worker, BlockAccessRegistry registry, BlockIndexes blocks, string defaultProjectFolder, Action<string> log)
     : IDisposable
 {
     /// <summary>
@@ -18,6 +22,9 @@ internal sealed class WorkerSession(HostLink link, BlockAccessRegistry registry,
     /// </summary>
     private static readonly TimeSpan ReplyPatience = TimeSpan.FromMilliseconds(20);
 
+    /// <summary>How long the worker may take to reply before it is treated as hung and killed.</summary>
+    private static readonly TimeSpan HangLimit = TimeSpan.FromSeconds(5);
+
     private readonly ScriptClock _clock = new();
     private readonly List<Request> _requests = new();
     private readonly Dictionary<EntityHandle<ConstructEntity>, ConstructScriptsModule> _modulesInLastSnapshot = new();
@@ -25,6 +32,9 @@ internal sealed class WorkerSession(HostLink link, BlockAccessRegistry registry,
     private HashSet<EntityHandle<ConstructEntity>> _constructsInThisSnapshot = new();
     private readonly HashSet<ushort> _failedMembers = [];
     private readonly HashSet<ushort> _failedActions = [];
+    private readonly HashSet<string> _projectsThatStoppedTheWorker = [];
+    private readonly Stopwatch _sincePublish = new();
+    private int _workerGeneration;
     private long _tick;
     private int _nextRequestId = 1;
     private bool _awaitingReply;
@@ -32,7 +42,7 @@ internal sealed class WorkerSession(HostLink link, BlockAccessRegistry registry,
 
     public string DefaultProjectFolder => defaultProjectFolder;
 
-    public string? Problem => link.WorkerAlive ? null : "The script worker has stopped. Restart the game to start it again.";
+    public string? Problem => worker.Problem;
 
     public void Deploy(ConstructScriptsModule scripts)
     {
@@ -49,7 +59,14 @@ internal sealed class WorkerSession(HostLink link, BlockAccessRegistry registry,
 
     public void PublishSnapshotIfDue(IReadOnlyList<MainConstruct> constructs, double stepSeconds, double gameTime, double realTime)
     {
-        if (!_clock.Advance(stepSeconds) || _awaitingReply || !link.WorkerAlive) return;
+        worker.Update();
+        if (!_clock.Advance(stepSeconds) || _awaitingReply || worker.Link is not { } link) return;
+        if (!link.WorkerAlive)
+        {
+            WorkerStopped("crashed");
+            return;
+        }
+        if (worker.Generation != _workerGeneration) StartOver();
         _modulesInLastSnapshot.Clear();
         _constructsInThisSnapshot.Clear();
         var records = new ConstructRecord[constructs.Count];
@@ -67,15 +84,59 @@ internal sealed class WorkerSession(HostLink link, BlockAccessRegistry registry,
             if (construct.MainModuleDictionary.Get<ConstructScriptsModule>() is not { } module) continue;
             _modulesInLastSnapshot[handle] = module;
             // A construct gets a new handle each time it comes into play, so this covers loading a save, spawning a blueprint and returning to play.
-            if (!_constructsInLastSnapshot.Contains(handle) && module.SavedArchive is { Length: > 0 } archive) Restore(module, archive);
+            if (!_constructsInLastSnapshot.Contains(handle) && module.SavedArchive is { Length: > 0 } archive)
+            {
+                if (_projectsThatStoppedTheWorker.Contains(module.SavedHash)) module.Console.StoppedTheWorker();
+                else Restore(module, archive);
+            }
             if (module.ReadSet.Kinds.Count > 0) AddBlocks(construct, handle, module.ReadSet, blockRecords, columns);
         }
         blocks.KeepOnly(inPlay);
         (_constructsInLastSnapshot, _constructsInThisSnapshot) = (_constructsInThisSnapshot, _constructsInLastSnapshot);
         var time = new TickTime(++_tick, gameTime, _clock.TakeDeltaTime(), realTime);
-        link.Publish(new GameSnapshot(time, records, ForceRecords(), [.. blockRecords], BuildColumns(columns), [.. _requests]));
+        try
+        {
+            link.Publish(new GameSnapshot(time, records, ForceRecords(), [.. blockRecords], BuildColumns(columns), [.. _requests]));
+        }
+        catch (IOException) when (!link.WorkerAlive)
+        {
+            WorkerStopped("crashed");
+            return;
+        }
         _requests.Clear();
         _awaitingReply = true;
+        _sincePublish.Restart();
+    }
+
+    /// <summary>
+    /// Forgets what the previous worker knew, so every construct in the next snapshot is new to the worker and restores its project. 
+    /// Deploys still queued are kept, and restores are dropped because they are sent again.
+    /// </summary>
+    private void StartOver()
+    {
+        _workerGeneration = worker.Generation;
+        _constructsInLastSnapshot.Clear();
+        _requests.RemoveAll(request => request is RestoreRequest);
+    }
+
+    /// <summary>
+    /// Ends the worker and marks the project that was running, if any, so it is not restored onto the next worker.
+    /// </summary>
+    private void WorkerStopped(string what)
+    {
+        EntityHandle<ConstructEntity> running = worker.Stop();
+        _awaitingReply = false;
+        _late = false;
+        string? culprit = _modulesInLastSnapshot.TryGetValue(running, out ConstructScriptsModule? runningModule) ? runningModule.SavedHash : null;
+        if (culprit is { Length: > 0 }) _projectsThatStoppedTheWorker.Add(culprit);
+        log(culprit is { Length: > 0 }
+            ? $"The worker {what} while running project {culprit} on construct {running}. That project is not restored."
+            : $"The worker {what}, outside any project's code.");
+        foreach (ConstructScriptsModule module in _modulesInLastSnapshot.Values)
+        {
+            if (module.SavedHash == culprit) module.Console.StoppedTheWorker();
+            else module.Console.WorkerStopped(what);
+        }
     }
 
     private static ForceRecord[] ForceRecords()
@@ -163,12 +224,17 @@ internal sealed class WorkerSession(HostLink link, BlockAccessRegistry registry,
 
     public void Collect()
     {
-        if (!_awaitingReply) return;
+        if (!_awaitingReply || worker.Link is not { } link) return;
         bool ready = _late ? link.ReplyReady : link.WaitForReply(ReplyPatience);
         if (!ready)
         {
-            if (!_late) log(link.WorkerAlive ? $"No reply to tick {_tick} within {ReplyPatience.TotalMilliseconds} ms." : "The worker has exited.");
-            _late = true;
+            if (!link.WorkerAlive) WorkerStopped("crashed");
+            else if (_sincePublish.Elapsed > HangLimit) WorkerStopped($"did not reply within {HangLimit.TotalSeconds} s");
+            else
+            {
+                if (!_late) log($"No reply to tick {_tick} within {ReplyPatience.TotalMilliseconds} ms.");
+                _late = true;
+            }
             return;
         }
         _awaitingReply = false;
@@ -203,10 +269,11 @@ internal sealed class WorkerSession(HostLink link, BlockAccessRegistry registry,
                 scripts.Console.Add(entry);
                 break;
             case DeployResult result when _modulesInLastSnapshot.TryGetValue(result.Construct, out ConstructScriptsModule? scripts):
+                if (result.Succeeded) _projectsThatStoppedTheWorker.Remove(result.Hash);
                 scripts.Apply(result);
                 break;
         }
     }
 
-    public void Dispose() => link.Dispose();
+    public void Dispose() => worker.Dispose();
 }

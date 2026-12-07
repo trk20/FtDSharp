@@ -35,19 +35,22 @@ public sealed class ScriptsPlugin : GamePlugin
             BlockStateEvents.Changed = blocks.OnStateChanged;
             BlockStateEvents.Install(new Harmony("ftdsharp.v2"));
 
-            var link = HostLink.Start(worker, "host", line => AdvLogger.LogInfo("[FtDSharp worker] " + line), WorkerStartup);
-            var session = new WorkerSession(link, registry, blocks, Path.Combine(modDirectory, "Projects", "Example"), message => AdvLogger.LogInfo("[FtDSharp] " + message));
+            var supervisor = new WorkerSupervisor(
+                () => HostLink.Start(worker, "host", line => AdvLogger.LogInfo("[FtDSharp worker] " + line), WorkerStartup),
+                message => AdvLogger.LogInfo("[FtDSharp] " + message));
+            supervisor.Update();
+            var session = new WorkerSession(supervisor, registry, blocks, Path.Combine(modDirectory, "Projects", "Example"), message => AdvLogger.LogInfo("[FtDSharp] " + message));
             SessionLocator.Session = session;
             var hook = new PostPhysicsHook(() => TryExecute(() => session.PublishSnapshotIfDue(
                 StaticConstructablesManager.Constructables, Time.fixedDeltaTime, Time.fixedTimeAsDouble, Time.realtimeSinceStartupAsDouble)));
             GameEvents.UpdateEvent.RegWithEvent(_ => TryExecute(hook.EnsureInstalled));
             GameEvents.PreFixedUpdateEvent.RegWithEvent(_ => TryExecute(session.Collect));
             GameEvents.GameQuit.RegWithEvent(session.Dispose);
-            AdvLogger.LogInfo("[FtDSharp] worker started");
+            AdvLogger.LogInfo("[FtDSharp] worker starting");
         }
         catch (Exception ex)
         {
-            SessionLocator.Failure = $"The script worker did not start: {ex.Message}";
+            SessionLocator.Failure = $"FtDSharp did not load: {ex.Message}";
             AdvLogger.LogException("[FtDSharp] " + SessionLocator.Failure, ex, LogOptions.None);
         }
     }

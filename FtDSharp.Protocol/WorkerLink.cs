@@ -42,6 +42,10 @@ public sealed class WorkerLink : IDisposable
         }
     }
 
+    /// <summary>Records the construct whose script code is about to run, or the default handle once none is.</summary>
+    public void ReportRunningScript(EntityHandle<ConstructEntity> construct) =>
+        _map.WriteLong(SharedMapLayout.RunningScriptOf, SharedMapLayout.RunningScript.Pack(construct));
+
     /// <summary>Writes the reply to the snapshot last returned by <see cref="NextSnapshot"/>.</summary>
     public void Reply(Reply reply)
     {

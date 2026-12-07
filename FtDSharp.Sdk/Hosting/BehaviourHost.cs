@@ -3,7 +3,8 @@ using FtDSharp.Routines;
 
 namespace FtDSharp.Hosting;
 
-internal sealed class BoundBehaviour(int id, string name, EntityHandle<ConstructEntity> anchor, WorkerGameState gameState)
+internal sealed class BoundBehaviour(
+    int id, string name, EntityHandle<ConstructEntity> anchor, WorkerGameState gameState, Action<EntityHandle<ConstructEntity>> runningScriptOf)
 {
     private Routine? _body;
 
@@ -11,6 +12,9 @@ internal sealed class BoundBehaviour(int id, string name, EntityHandle<Construct
     internal string Name => name;
     internal EntityHandle<ConstructEntity> Anchor => anchor;
     internal bool IsRunning => _body is { IsRunning: true };
+
+    /// <summary>Reports that this behaviour's code is about to run, or with <paramref name="running"/> false, that it has stopped.</summary>
+    internal void ReportRunning(bool running) => runningScriptOf(running ? anchor : default);
 
     internal void Log(LogLevel level, string text) => gameState.Add(new LogCommand(id, level, text));
 
@@ -33,9 +37,13 @@ internal sealed class BoundBehaviour(int id, string name, EntityHandle<Construct
 /// <summary>
 /// Runs bound behaviours against a <see cref="WorkerGameState"/>. The backend (game link or a simulated world)
 /// writes each snapshot through <see cref="Tick"/> and drains the commands afterwards.
+/// <paramref name="runningScriptOf"/> receives the anchor whose behaviour's code is about to run, and the default handle
+/// once none is, so a worker that hangs or dies can be traced to a project.
 /// </summary>
-internal sealed class BehaviourHost(WorkerGameState gameState)
+internal sealed class BehaviourHost(WorkerGameState gameState, Action<EntityHandle<ConstructEntity>> runningScriptOf)
 {
+    internal BehaviourHost(WorkerGameState gameState) : this(gameState, static _ => { }) { }
+
     private readonly Scheduler _scheduler = new();
     private readonly List<BoundBehaviour> _instances = [];
     private readonly Dictionary<int, (string Name, EntityHandle<ConstructEntity> Anchor)> _bound = [];
@@ -48,7 +56,7 @@ internal sealed class BehaviourHost(WorkerGameState gameState)
     /// </summary>
     internal BoundBehaviour Bind(ConstructBehaviourFactory behaviour, EntityHandle<ConstructEntity> anchor)
     {
-        var instance = new BoundBehaviour(++_nextId, behaviour.Name, anchor, gameState);
+        var instance = new BoundBehaviour(++_nextId, behaviour.Name, anchor, gameState, runningScriptOf);
         _instances.Add(instance);
         _bound[instance.Id] = (instance.Name, anchor);
         using (CurrentRoutine.Enter(instance))

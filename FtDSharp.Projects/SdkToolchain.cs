@@ -8,7 +8,7 @@ namespace FtDSharp.Projects;
 public static class SdkToolchain
 {
     public static ScriptCompiler CreateCompiler() => new(
-        [.. PlatformReferences.OfRunningRuntime(), MetadataReference.CreateFromFile(typeof(Behaviour).Assembly.Location)],
+        [.. PlatformReferences.ForScripts(), MetadataReference.CreateFromFile(typeof(Behaviour).Assembly.Location)],
         [new Generators.BehaviourGenerator()],
         BannedApis.Default);
 }

@@ -11,12 +11,17 @@ N:System.Diagnostics;Process and debugger access is not allowed.
 N:System.Runtime.Loader;Assembly loading is not allowed.
 T:System.AppDomain;Application domain access is not allowed.
 T:System.Environment;Environment access is not allowed.
-T:System.Threading.Thread;Creating threads is not allowed.
-T:System.Threading.Tasks.Parallel;Parallel loops are not allowed.
+N:System.Threading;Scripts run on the tick, so threads, tasks, timers and synchronisation are not allowed.
 N:Microsoft.CodeAnalysis;Compiling code from a script is not allowed.
-M:System.Linq.Expressions.Expression`1.Compile;Compiling expressions is not allowed.
+N:System.Linq.Expressions;Expression trees can be compiled to code, so they are not allowed.
 N:System.Dynamic;Dynamic dispatch is not allowed.
 N:Microsoft.CSharp;Dynamic dispatch is not allowed.
 P:System.Exception.TargetSite;TargetSite exposes reflection and is not allowed.
 N:FtDSharp.Hosting;Hosting types belong to the runtime.
 N:FtDSharp.Routines;Routine machinery belongs to the runtime.
+T:System.AppContext;Runtime settings are not allowed.
+T:System.GC;Garbage collector control is not allowed.
+T:System.Runtime.GCSettings;Garbage collector control is not allowed.
+T:System.Runtime.ProfileOptimization;Runtime profiling is not allowed.
+T:System.Runtime.CompilerServices.RuntimeHelpers;Runtime helpers are not allowed.
+N:System.Resources;Resource files are not allowed.

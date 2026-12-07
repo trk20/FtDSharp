@@ -20,18 +20,21 @@ internal static class CurrentRoutine
 
     private static RestoreOnDispose Enter(Routine? routine, BoundBehaviour owner)
     {
-        var scope = new RestoreOnDispose(t_routine, t_owner);
+        var scope = new RestoreOnDispose(t_routine, t_owner, owner);
         t_routine = routine;
         t_owner = owner;
+        owner.ReportRunning(true);
         return scope;
     }
 
-    internal readonly struct RestoreOnDispose(Routine? routine, BoundBehaviour? owner) : IDisposable
+    internal readonly struct RestoreOnDispose(Routine? routine, BoundBehaviour? owner, BoundBehaviour entered) : IDisposable
     {
         public void Dispose()
         {
             t_routine = routine;
             t_owner = owner;
+            if (owner is not null) owner.ReportRunning(true);
+            else entered.ReportRunning(false);
         }
     }
 }

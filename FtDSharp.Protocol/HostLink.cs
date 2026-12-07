@@ -29,6 +29,13 @@ public sealed class HostLink : IDisposable
     public bool ReplyReady => _map.ReadLong(SharedMapLayout.DoneSeq) == _seq;
 
     /// <summary>
+    /// Construct whose script code the worker was running when it last reported, or the default handle if none was.
+    /// Still readable after the worker has died.
+    /// </summary>
+    public EntityHandle<ConstructEntity> RunningScriptOf =>
+        SharedMapLayout.RunningScript.Unpack(_map.ReadLong(SharedMapLayout.RunningScriptOf));
+
+    /// <summary>
     /// Starts the worker and waits until it has opened the map. 
     /// Appends the map's location to <paramref name="arguments"/> and forwards the worker's stderr to <paramref name="log"/>.
     /// </summary>
@@ -105,6 +112,13 @@ public sealed class HostLink : IDisposable
 
     /// <summary>Reply to the last snapshot. Valid only once <see cref="ReplyReady"/> is true.</summary>
     public Reply ReadReply() => Reply.Read(_map.Events.Slice(0, _map.ReadInt(SharedMapLayout.EventBytes)));
+
+    /// <summary>Ends the worker at once, without asking it to shut down. For a worker that has stopped answering.</summary>
+    public void Kill()
+    {
+        if (WorkerAlive) _process.Kill();
+        Dispose();
+    }
 
     public void Dispose()
     {

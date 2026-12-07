@@ -47,6 +47,9 @@ public class ConstructScriptsModule(MainConstruct construct) : MainConstructModu
 
     public byte[] SavedArchive => Library.Archive.Us;
 
+    /// <summary>Short content hash of <see cref="SavedArchive"/>, empty if nothing is saved.</summary>
+    public string SavedHash => Library.Hash.Us;
+
     public string ProjectFolder(string fallback) => Library.ProjectFolder.Us is { Length: > 0 } folder ? folder : fallback;
 
     public void ChooseProjectFolder(string folder) => Library.ProjectFolder.Us = folder.Trim();

@@ -13,7 +13,7 @@ internal static class HostMode
     internal static int Run(string mapLocation)
     {
         using var link = WorkerLink.Open(mapLocation, Console.OpenStandardInput(), Environment.ProcessId);
-        var runtime = new ScriptRuntime(SdkToolchain.CreateCompiler());
+        var runtime = new ScriptRuntime(SdkToolchain.CreateCompiler(), link.ReportRunningScript);
         Console.Error.WriteLine($"worker ready, pid {Environment.ProcessId}, .NET {Environment.Version}");
 
         while (link.NextSnapshot() is { } snapshot)

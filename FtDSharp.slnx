@@ -1,0 +1,17 @@
+<Solution>
+  <Folder Name="/tests/">
+    <Project Path="FtDSharp.CodeGen.Tests/FtDSharp.CodeGen.Tests.csproj" />
+    <Project Path="FtDSharp.Projects.Tests/FtDSharp.Projects.Tests.csproj" />
+    <Project Path="FtDSharp.Sdk.Tests/FtDSharp.Sdk.Tests.csproj" />
+    <Project Path="FtDSharp.Worker.Tests/FtDSharp.Worker.Tests.csproj" />
+  </Folder>
+  <Project Path="FtDSharp.CodeGen/FtDSharp.CodeGen.csproj" />
+  <Project Path="FtDSharp.Driver/FtDSharp.Driver.csproj" />
+  <Project Path="FtDSharp.Mod/FtDSharp.Mod.csproj" />
+  <Project Path="FtDSharp.Projects/FtDSharp.Projects.csproj" />
+  <Project Path="FtDSharp.Protocol/FtDSharp.Protocol.csproj" />
+  <Project Path="FtDSharp.Sdk.Generators/FtDSharp.Sdk.Generators.csproj" />
+  <Project Path="FtDSharp.Sdk/FtDSharp.Sdk.csproj" />
+  <Project Path="FtDSharp.Testing/FtDSharp.Testing.csproj" />
+  <Project Path="FtDSharp.Worker/FtDSharp.Worker.csproj" />
+</Solution>

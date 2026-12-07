@@ -1,0 +1,42 @@
+<Project>
+  <!--
+    Runs FtDSharp.CodeGen for this project's part of the schema (GameCodeTarget: protocol, sdk or mod) before
+    compiling, again only when the generator or the game's files change. Output goes to the uncommitted Generated/,
+    added to Compile by the target rather than the default glob, so a clean clone builds in one go.
+  -->
+  <Import Project="$(MSBuildThisFileDirectory)Game.props" />
+  <PropertyGroup>
+    <GameCodeFolder>$(MSBuildProjectDirectory)/Generated</GameCodeFolder>
+    <GameCodeStamp>$(GameCodeFolder)/generated.stamp</GameCodeStamp>
+    <GameCodeGenerator>$(MSBuildThisFileDirectory)FtDSharp.CodeGen/FtDSharp.CodeGen.csproj</GameCodeGenerator>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="Generated/**" />
+  </ItemGroup>
+
+  <Target Name="BuildGameCodeGenerator">
+    <MSBuild Projects="$(GameCodeGenerator)" Targets="Build" Properties="Configuration=$(Configuration)" RemoveProperties="TargetFramework;RuntimeIdentifier;SelfContained">
+      <Output TaskParameter="TargetOutputs" ItemName="_GameCodeGenerator" />
+    </MSBuild>
+    <ItemGroup>
+      <_GameCodeInput Include="@(_GameCodeGenerator)" />
+      <_GameCodeInput Include="$(FtdManaged)*.dll;$(FtdItems)/**/*.item" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="GenerateGameCode" DependsOnTargets="BuildGameCodeGenerator" Inputs="@(_GameCodeInput)" Outputs="$(GameCodeStamp)">
+    <Exec Command="dotnet &quot;@(_GameCodeGenerator)&quot; $(GameCodeTarget) &quot;$(GameCodeFolder)&quot; &quot;$(FtdItems)&quot;" />
+    <Touch Files="$(GameCodeStamp)" AlwaysCreate="true" />
+  </Target>
+
+  <Target Name="IncludeGameCode" DependsOnTargets="GenerateGameCode" BeforeTargets="CoreCompile">
+    <ItemGroup>
+      <Compile Include="$(GameCodeFolder)/**/*.g.cs" />
+    </ItemGroup>
+  </Target>
+
+  <!-- Report of every type and member, and what was left out and why; diff it after a game update. -->
+  <Target Name="GameCodeReport" DependsOnTargets="BuildGameCodeGenerator">
+    <Exec Command="dotnet &quot;@(_GameCodeGenerator)&quot; report &quot;$(MSBuildThisFileDirectory)FtDSharp.CodeGen/Generated/report.md&quot; &quot;$(FtdItems)&quot;" />
+  </Target>
+</Project>

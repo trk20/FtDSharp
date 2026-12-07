@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <ServerGarbageCollector>false</ServerGarbageCollector>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- OOM instead of slowing the whole machine - max 2 GiB. -->
+    <RuntimeHostConfigurationOption Include="System.GC.HeapHardLimit" Value="2147483648" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\FtDSharp.Projects\FtDSharp.Projects.csproj" />
+    <ProjectReference Include="..\FtDSharp.Protocol\FtDSharp.Protocol.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="FtDSharp.Worker.Tests" />
+  </ItemGroup>
+</Project>

@@ -1,68 +1,63 @@
 using System.Reflection;
-using Serilog;
-using Serilog.Events;
+using FtDSharp.CodeGen.Overrides;
+using FtDSharp.CodeGen.Emitting;
+using FtDSharp.CodeGen.Reporting;
+using FtDSharp.CodeGen.SchemaBuilding;
+using FtDSharp.CodeGen.Scanning;
 
-namespace FtDSharp.CodeGen;
-
-class Program
+const string Usage = "Usage: FtDSharp.CodeGen <protocol|sdk|mod|report> <output folder or report file> <game items folder>";
+if (args is not [var target, var output, var itemsFolder])
 {
-    static void Main(string[] args)
-    {
-        LogEventLevel level = args.Contains("-v") || args.Contains("--verbose")
-            ? LogEventLevel.Debug
-            : LogEventLevel.Information;
+    Console.Error.WriteLine(Usage);
+    return 2;
+}
 
-        Log.Logger = new LoggerConfiguration()
-            .MinimumLevel.Is(level)
-            .WriteTo.Console(outputTemplate: "[{Level:u3}] {Message:lj}{NewLine}{Exception}")
-            .CreateLogger();
+var items = Directory.EnumerateFiles(itemsFolder, "*.item", SearchOption.AllDirectories)
+    .Select(path => ItemReader.Read(File.ReadAllText(path)))
+    .OfType<ScannedItem>();
+var scanned = GameScanner.Scan(LoadableTypes(typeof(Block).Assembly), items);
+var (schema, report) = SchemaBuilder.Build(scanned, FtdMappingOverrides.Build());
+foreach (var problem in report.Errors)
+{
+    Console.Error.WriteLine(problem.Where is { } where
+        ? $"{where.File}({where.Line}): error FTDGEN: {problem.Text}"
+        : $"FtDSharp.CodeGen : error FTDGEN: {problem.Text}");
+}
+if (report.HasErrors) return 1;
 
-        var positionalArgs = args.Where(a => !a.StartsWith("-")).ToArray();
+if (target == "report")
+{
+    Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(output))!);
+    File.WriteAllText(output, ReportWriter.Write(schema, report));
+    return 0;
+}
 
-        // Resolve workspace root from assembly location to avoid path issues with different working directories
-        var workspaceRoot = ResolveWorkspaceRoot();
+IReadOnlyList<GeneratedFile>? files = target switch
+{
+    "protocol" => ProtocolKeysEmitter.Emit(schema),
+    "sdk" => SdkEmitter.Emit(schema),
+    "mod" => BlockAccessEmitter.Emit(schema),
+    _ => null,
+};
+if (files is null)
+{
+    Console.Error.WriteLine(Usage);
+    return 2;
+}
 
-        var outputApiPath = positionalArgs.ElementAtOrDefault(0)
-            ?? Path.Combine(workspaceRoot, "FtDSharp.API", "Generated");
-        var outputFacadePath = positionalArgs.ElementAtOrDefault(1)
-            ?? Path.Combine(workspaceRoot, "FtDSharp.Main", "Facades", "Generated");
+Directory.CreateDirectory(output);
+foreach (var stale in Directory.EnumerateFiles(output, "*.g.cs", SearchOption.AllDirectories)) File.Delete(stale);
+foreach (var file in files)
+{
+    var path = Path.Combine(output, file.Name);
+    Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+    File.WriteAllText(path, file.Content);
+}
+Console.WriteLine($"Generated {files.Count} {target} files for schema {schema.Hash}.");
+return 0;
 
-        Log.Debug("Workspace root: {Root}", workspaceRoot);
-
-        var pipeline = new GeneratorPipeline();
-        pipeline.Run(outputApiPath, outputFacadePath);
-    }
-
-    /// <summary>
-    /// Resolves the workspace root directory by walking up from the assembly location
-    /// until we find the FtDSharp.sln file.
-    /// </summary>
-    private static string ResolveWorkspaceRoot()
-    {
-        // Try assembly location first
-        var assemblyPath = Assembly.GetExecutingAssembly().Location;
-        if (!string.IsNullOrEmpty(assemblyPath))
-        {
-            var dir = Path.GetDirectoryName(assemblyPath);
-            while (dir != null)
-            {
-                if (File.Exists(Path.Combine(dir, "FtDSharp.sln")))
-                    return dir;
-                dir = Path.GetDirectoryName(dir);
-            }
-        }
-
-        // Fall back to current directory traversal
-        var current = Directory.GetCurrentDirectory();
-        while (current != null)
-        {
-            if (File.Exists(Path.Combine(current, "FtDSharp.sln")))
-                return current;
-            current = Path.GetDirectoryName(current);
-        }
-
-        // Last resort: use relative path from current directory
-        Log.Warning("Could not find FtDSharp.sln, using current directory as workspace root");
-        return Directory.GetCurrentDirectory();
-    }
+static Type[] LoadableTypes(Assembly assembly)
+{
+    try { return assembly.GetTypes(); }
+    catch (ReflectionTypeLoadException e) { return [.. e.Types.OfType<Type>()]; }
 }

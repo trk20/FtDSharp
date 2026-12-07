@@ -1,0 +1,8 @@
+{
+  "name": "FtDSharp v2",
+  "version": "0.0.1",
+  "gameversion": "4.3.8",
+  "filename": "FtDSharp.Protocol.dll,FtDSharp.Mod.dll",
+  "depends": [],
+  "conflicts": []
+}

@@ -1,0 +1,56 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The game-side plugin, loaded by Unity's Mono. `dotnet build -t:Deploy` also installs the mod and a self-contained worker. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>FtDSharp.Mod</RootNamespace>
+    <GameCodeTarget>mod</GameCodeTarget>
+    <ModDeployDir Condition="'$(ModDeployDir)' == ''">$(HOME)/From The Depths/Mods/FtDSharpV2</ModDeployDir>
+    <WorkerRuntime Condition="'$(WorkerRuntime)' == '' and $([MSBuild]::IsOSPlatform('Windows'))">win-x64</WorkerRuntime>
+    <WorkerRuntime Condition="'$(WorkerRuntime)' == ''">linux-x64</WorkerRuntime>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="ExampleProject\**" />
+    <None Remove="ExampleProject\**" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\FtDSharp.Protocol\FtDSharp.Protocol.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Lib.Harmony" Version="2.2.2" ExcludeAssets="all" GeneratePathProperty="true" NoWarn="NU1701" />
+    <Reference Include="0Harmony"><HintPath>$(PkgLib_Harmony)/lib/net48/0Harmony.dll</HintPath></Reference>
+  </ItemGroup>
+  <ItemGroup>
+    <Reference Include="Ftd"><HintPath>$(FtdManaged)Ftd.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Core"><HintPath>$(FtdManaged)Core.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Common"><HintPath>$(FtdManaged)Common.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="GridCasts"><HintPath>$(FtdManaged)GridCasts.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Modding"><HintPath>$(FtdManaged)Modding.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="DataManagement"><HintPath>$(FtdManaged)DataManagement.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Ui"><HintPath>$(FtdManaged)Ui.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Ai"><HintPath>$(FtdManaged)Ai.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Breadboards"><HintPath>$(FtdManaged)Breadboards.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Localisation"><HintPath>$(FtdManaged)Localisation.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.IMGUIModule"><HintPath>$(FtdManaged)UnityEngine.IMGUIModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.PhysicsModule"><HintPath>$(FtdManaged)UnityEngine.PhysicsModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.CoreModule"><HintPath>$(FtdManaged)UnityEngine.CoreModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.TextRenderingModule"><HintPath>$(FtdManaged)UnityEngine.TextRenderingModule.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+
+  <Import Project="../GeneratedCode.targets" />
+  <Import Project="../Game.targets" />
+
+  <!-- Explicit, not after every build: the worker cannot be overwritten while the game runs it. -->
+  <Target Name="Deploy" DependsOnTargets="Build">
+    <ItemGroup>
+      <_ModFiles Include="$(OutputPath)FtDSharp.Mod.dll;$(OutputPath)FtDSharp.Protocol.dll;$(PkgLib_Harmony)/lib/net48/0Harmony.dll" />
+      <_ModMetadata Include="mod\**\*" />
+      <_Example Include="ExampleProject\**\*" Exclude="ExampleProject\bin\**;ExampleProject\obj\**" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_ModFiles)" DestinationFolder="$(ModDeployDir)" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_ModMetadata)" DestinationFiles="@(_ModMetadata->'$(ModDeployDir)/%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+    <!-- Only when missing: the deployed example is the player's working copy, and a rebuild must not overwrite their edits. -->
+    <Copy SourceFiles="@(_Example)" DestinationFiles="@(_Example->'$(ModDeployDir)/Projects/Example/%(RecursiveDir)%(Filename)%(Extension)')" Condition="!Exists('$(ModDeployDir)/Projects/Example')" />
+    <Exec Command="dotnet publish &quot;$(MSBuildThisFileDirectory)..\FtDSharp.Worker\FtDSharp.Worker.csproj&quot; -c $(Configuration) -r $(WorkerRuntime) --self-contained -o &quot;$(ModDeployDir)/worker&quot; -nologo -v:q" />
+  </Target>
+</Project>

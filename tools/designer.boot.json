@@ -1,0 +1,4 @@
+{
+  "Settings": [ { "$type": "BrilliantSkies.Boot.Settings.BootSetting_NoSplashScreen, Ftd" } ],
+  "Instructions": [ { "$type": "BrilliantSkies.Boot.Instructions.BootInstruction_GoToDesigner, Ftd" } ]
+}

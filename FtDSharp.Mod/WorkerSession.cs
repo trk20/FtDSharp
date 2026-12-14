@@ -44,11 +44,16 @@ internal sealed class WorkerSession(WorkerSupervisor worker, BlockAccessRegistry
 
     public string? Problem => worker.Problem;
 
-    public void Deploy(ConstructScriptsModule scripts)
+    public bool IsReady => worker.Link is { WorkerAlive: true };
+
+    /// <returns>The request id carried by the matching <see cref="DeployResult"/>.</returns>
+    public int Deploy(ConstructScriptsModule scripts)
     {
         string folder = scripts.ProjectFolder(defaultProjectFolder);
-        _requests.Add(new DeployRequest(_nextRequestId++, scripts.Handle, folder));
+        int id = _nextRequestId++;
+        _requests.Add(new DeployRequest(id, scripts.Handle, folder));
         scripts.Console.Deploying(folder);
+        return id;
     }
 
     private void Restore(ConstructScriptsModule scripts, byte[] archive)
@@ -83,7 +88,7 @@ internal sealed class WorkerSession(WorkerSupervisor worker, BlockAccessRegistry
             _constructsInThisSnapshot.Add(handle);
             if (construct.MainModuleDictionary.Get<ConstructScriptsModule>() is not { } module) continue;
             _modulesInLastSnapshot[handle] = module;
-            // A construct gets a new handle each time it comes into play, so this covers loading a save, spawning a blueprint and returning to play.
+            // Constructs get a new handle every time they come into play so this covers loading a save, spawning a blueprint and returning to play.
             if (!_constructsInLastSnapshot.Contains(handle) && module.SavedArchive is { Length: > 0 } archive)
             {
                 if (_projectsThatStoppedTheWorker.Contains(module.SavedHash)) module.Console.StoppedTheWorker();
@@ -109,8 +114,7 @@ internal sealed class WorkerSession(WorkerSupervisor worker, BlockAccessRegistry
     }
 
     /// <summary>
-    /// Forgets what the previous worker knew, so every construct in the next snapshot is new to the worker and restores its project. 
-    /// Deploys still queued are kept, and restores are dropped because they are sent again.
+    /// Clear worker memory so every construct in the next snapshot is new to the worker and restores the current project. 
     /// </summary>
     private void StartOver()
     {
@@ -120,9 +124,9 @@ internal sealed class WorkerSession(WorkerSupervisor worker, BlockAccessRegistry
     }
 
     /// <summary>
-    /// Ends the worker and marks the project that was running, if any, so it is not restored onto the next worker.
+    /// Ends the worker and marks the project that was running (if any) so it's not restored for the next worker.
     /// </summary>
-    private void WorkerStopped(string what)
+    private void WorkerStopped(string problem)
     {
         EntityHandle<ConstructEntity> running = worker.Stop();
         _awaitingReply = false;
@@ -130,12 +134,12 @@ internal sealed class WorkerSession(WorkerSupervisor worker, BlockAccessRegistry
         string? culprit = _modulesInLastSnapshot.TryGetValue(running, out ConstructScriptsModule? runningModule) ? runningModule.SavedHash : null;
         if (culprit is { Length: > 0 }) _projectsThatStoppedTheWorker.Add(culprit);
         log(culprit is { Length: > 0 }
-            ? $"The worker {what} while running project {culprit} on construct {running}. That project is not restored."
-            : $"The worker {what}, outside any project's code.");
+            ? $"The worker {problem} while running project {culprit} on construct {running}."
+            : $"The worker {problem} outside any project's code.");
         foreach (ConstructScriptsModule module in _modulesInLastSnapshot.Values)
         {
             if (module.SavedHash == culprit) module.Console.StoppedTheWorker();
-            else module.Console.WorkerStopped(what);
+            else module.Console.WorkerStopped(problem);
         }
     }
 

@@ -46,6 +46,14 @@ public sealed class ScriptsPlugin : GamePlugin
             GameEvents.UpdateEvent.RegWithEvent(_ => TryExecute(hook.EnsureInstalled));
             GameEvents.PreFixedUpdateEvent.RegWithEvent(_ => TryExecute(session.Collect));
             GameEvents.GameQuit.RegWithEvent(session.Dispose);
+#if FTDSHARP_TEST_HARNESS
+            if (Testing.TestControl.StartIfRequested(session) is { } control)
+            {
+                GameEvents.UpdateEvent.RegWithEvent(_ => TryExecute(() => control.Update(StaticConstructablesManager.Constructables)));
+                GameEvents.GameQuit.RegWithEvent(control.Dispose);
+                AdvLogger.LogInfo($"[FtDSharp] test control listening on port {control.Port}");
+            }
+#endif
             AdvLogger.LogInfo("[FtDSharp] worker starting");
         }
         catch (Exception ex)

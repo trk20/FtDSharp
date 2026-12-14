@@ -17,6 +17,8 @@ public sealed class ScriptConsole
 
     public IReadOnlyList<string> Lines => _lines;
 
+    public DeployResult? LastResult { get; private set; }
+
     public void Deploying(string folder)
     {
         Status = $"Compiling {folder} ...";
@@ -43,6 +45,7 @@ public sealed class ScriptConsole
 
     public void Apply(DeployResult result)
     {
+        LastResult = result;
         Status = result.Succeeded
             ? $"Running project {result.Hash}."
             : "Project refused; the previous project, if any, keeps running.";

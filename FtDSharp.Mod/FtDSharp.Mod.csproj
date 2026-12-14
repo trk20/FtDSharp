@@ -8,6 +8,8 @@
     <ModDeployDir Condition="'$(ModDeployDir)' == ''">$(HOME)/From The Depths/Mods/FtDSharpV2</ModDeployDir>
     <WorkerRuntime Condition="'$(WorkerRuntime)' == '' and $([MSBuild]::IsOSPlatform('Windows'))">win-x64</WorkerRuntime>
     <WorkerRuntime Condition="'$(WorkerRuntime)' == ''">linux-x64</WorkerRuntime>
+    <!-- Test control channel (Testing/), driven by tools/InGame.cs. Left out of Release builds. -->
+    <DefineConstants Condition="'$(Configuration)' == 'Debug'">$(DefineConstants);FTDSHARP_TEST_HARNESS</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <Compile Remove="ExampleProject\**" />
@@ -33,6 +35,8 @@
     <Reference Include="Localisation"><HintPath>$(FtdManaged)Localisation.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.IMGUIModule"><HintPath>$(FtdManaged)UnityEngine.IMGUIModule.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.PhysicsModule"><HintPath>$(FtdManaged)UnityEngine.PhysicsModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Effects" Condition="'$(Configuration)' == 'Debug'"><HintPath>$(FtdManaged)Effects.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.ScreenCaptureModule" Condition="'$(Configuration)' == 'Debug'"><HintPath>$(FtdManaged)UnityEngine.ScreenCaptureModule.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.CoreModule"><HintPath>$(FtdManaged)UnityEngine.CoreModule.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.TextRenderingModule"><HintPath>$(FtdManaged)UnityEngine.TextRenderingModule.dll</HintPath><Private>false</Private></Reference>
   </ItemGroup>

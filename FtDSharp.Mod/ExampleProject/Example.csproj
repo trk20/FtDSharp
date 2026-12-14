@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- For your editor only (IntelliSense and errors as you type). The game compiles the .cs files itself. -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="../../worker/FtDSharp.Sdk.dll" />
+    <Analyzer Include="../../worker/FtDSharp.Sdk.Generators.dll" />
+  </ItemGroup>
+</Project>

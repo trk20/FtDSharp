@@ -1,0 +1,9 @@
+{
+  "Authors": "trk20",
+  "Version": "00000000-0000-0000-0000-000000000001",
+  "ComponentId": {
+    "Guid": "8573a7a5-ce33-4d62-b3af-0b73af0c2480",
+    "Name": "FtDSharp v2"
+  },
+  "Description": "C# scripting for FtD, version 2 (in development)."
+}

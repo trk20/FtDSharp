@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Resolve tests against small fake game types, so they need the game's assemblies but not the game's own blocks. -->
+  <Import Project="../Game.props" />
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <NoWarn>$(NoWarn);MSB3277</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="TUnit" Version="1.81.10" />
+    <PackageReference Include="Shouldly" Version="4.3.0" />
+    <ProjectReference Include="..\FtDSharp.CodeGen\FtDSharp.CodeGen.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Reference Include="Ftd"><HintPath>$(FtdManaged)Ftd.dll</HintPath></Reference>
+    <Reference Include="Core"><HintPath>$(FtdManaged)Core.dll</HintPath></Reference>
+    <Reference Include="Common"><HintPath>$(FtdManaged)Common.dll</HintPath></Reference>
+    <Reference Include="DataManagement"><HintPath>$(FtdManaged)DataManagement.dll</HintPath></Reference>
+    <Reference Include="Breadboards"><HintPath>$(FtdManaged)Breadboards.dll</HintPath></Reference>
+    <Reference Include="Localisation"><HintPath>$(FtdManaged)Localisation.dll</HintPath></Reference>
+    <Reference Include="UnityEngine.CoreModule"><HintPath>$(FtdManaged)UnityEngine.CoreModule.dll</HintPath></Reference>
+  </ItemGroup>
+  <Import Project="../Game.targets" />
+</Project>

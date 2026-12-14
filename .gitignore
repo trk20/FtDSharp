@@ -7,10 +7,10 @@ obj/
 
 **/Generated/
 
-# DLL files (except reference DLLs in specific directories)
 *.dll
-!ftd-managed/*.dll
-!0Harmony.dll
+
+# Per-machine path to the game
+Game.user.props
 
 # Visual Studio / VS Code
 .vs/
@@ -21,16 +21,11 @@ obj/
 *.user
 *.suo
 
-# FtD DLLs
-ftd-managed/*
-References/*.dll
-!References/.gitkeep
+# The game's assemblies and item files, copied by the build
+ftd-managed/
 
-# FtD Reference Assemblies
-FtD_Reference/**
-FtDSharp.GameRef/**
-
-# Game Reference data (decompiled source, indexes)
+# Decompiled game source and indexes
+FtD_Reference/
 .ftd-gameref/
 
 # NuGet packages
@@ -43,7 +38,6 @@ packages/
 *.cache
 dist/
 docs/
-FtDSharp.zip
 
 # OS generated files
 .DS_Store

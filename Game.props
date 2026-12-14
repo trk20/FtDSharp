@@ -1,0 +1,14 @@
+<Project>
+  <!--
+    The game's assemblies and item files, copied into ftd-managed. FtdDir is the game's install folder: set it in
+    Game.user.props beside this file, or on the command line, when the game is not in Steam's default library.
+  -->
+  <Import Project="$(MSBuildThisFileDirectory)Game.user.props" Condition="Exists('$(MSBuildThisFileDirectory)Game.user.props')" />
+  <PropertyGroup>
+    <FtdManaged>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', 'ftd-managed'))</FtdManaged>
+    <FtdItems>$(FtdManaged)Items</FtdItems>
+    <FtdDir Condition="'$(FtdDir)' == '' and $([MSBuild]::IsOSPlatform('Windows'))">$(MSBuildProgramFiles32)\Steam\steamapps\common\From The Depths</FtdDir>
+    <FtdDir Condition="'$(FtdDir)' == ''">$(HOME)/.local/share/Steam/steamapps/common/From The Depths</FtdDir>
+    <FtdInstalledData>$([MSBuild]::NormalizeDirectory('$(FtdDir)', 'From_The_Depths_Data'))</FtdInstalledData>
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- netstandard2.1 so the game side, under Unity's Mono, shares this code with the worker. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <GameCodeTarget>protocol</GameCodeTarget>
+    <RootNamespace>FtDSharp.Protocol</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- SimWorld sends its snapshots and replies using the protocol's format like the game link does. -->
+    <InternalsVisibleTo Include="FtDSharp.Testing" />
+  </ItemGroup>
+  <Import Project="../GeneratedCode.targets" />
+</Project>

@@ -1,0 +1,32 @@
+<Project>
+  <!--
+    Copies whichever of the game's assemblies and item files are missing from ftd-managed. An existing copy is left
+    alone, because the decompile in FtD_Reference matches it; `-t:SyncGame` refreshes both after a game update.
+  -->
+  <Target Name="EnsureGameFiles" BeforeTargets="ResolveAssemblyReferences" Condition="!Exists('$(FtdManaged)Ftd.dll') or !Exists('$(FtdItems)')">
+    <Error Condition="!Exists('$(FtdInstalledData)Managed/Ftd.dll')"
+           Text="The game's files are not in $(FtdManaged) and the game was not found at $(FtdDir). Set FtdDir to the game's install folder, in Game.user.props or with -p:FtdDir=..." />
+    <CallTarget Targets="CopyGameAssemblies" Condition="!Exists('$(FtdManaged)Ftd.dll')" />
+    <CallTarget Targets="CopyGameItems" Condition="!Exists('$(FtdItems)')" />
+  </Target>
+
+  <Target Name="SyncGame" DependsOnTargets="CopyGameAssemblies;CopyGameItems">
+    <Message Importance="high" Text="Refreshed $(FtdManaged) from $(FtdDir). Regenerate FtD_Reference to match." />
+  </Target>
+
+  <Target Name="CopyGameAssemblies">
+    <Error Condition="!Exists('$(FtdInstalledData)Managed/Ftd.dll')" Text="The game was not found at $(FtdDir). Set FtdDir to the game's install folder." />
+    <ItemGroup>
+      <_GameAssembly Include="$(FtdInstalledData)Managed/*.dll" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_GameAssembly)" DestinationFolder="$(FtdManaged)" SkipUnchangedFiles="true" />
+  </Target>
+
+  <Target Name="CopyGameItems">
+    <Error Condition="!Exists('$(FtdInstalledData)StreamingAssets/Mods')" Text="The game was not found at $(FtdDir). Set FtdDir to the game's install folder." />
+    <ItemGroup>
+      <_GameItem Include="$(FtdInstalledData)StreamingAssets/Mods/**/*.item" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_GameItem)" DestinationFolder="$(FtdItems)/%(RecursiveDir)" SkipUnchangedFiles="true" />
+  </Target>
+</Project>
